@@ -1,0 +1,12 @@
+{
+  "phases": [
+    {
+      "dir": "0-offline-mvp",
+      "status": "pending"
+    },
+    {
+      "dir": "1-live-data",
+      "status": "pending"
+    }
+  ]
+}

@@ -9,7 +9,37 @@ Codex CLI로 phase → step 단위의 개발 작업을 순차 실행하는 하�
 - Codex CLI 0.167.0 이상과 로그인된 계정: `codex login`
 - Git
 
-프로젝트 기술 스택과 첫 phase는 아직 초기화하지 않았습니다.
+제품은 도쿄 23구 중고 맨션 가격 지도입니다. 확정 요구·구조·결정은
+`docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ADR.md`, 시각 기준은 `docs/UI.md`에 있습니다.
+Node 26 이상 안정판·Next.js·shadcn/ui·MapLibre·Lightweight Charts·Supabase를 사용합니다.
+제품 앱 구현을 위한 0-offline-mvp 11개 step과 실제 데이터 검증용 1-live-data 4개 step을 작성·검증했습니다. API 발급 대기 중 키 없이 앱 구현을 먼저 진행합니다.
+
+## MVP 사전 확인
+
+`plan.md`와 `phases/index.json`에 전체 진행 순서를 기록했습니다. 일반 구현은 사용자에게 승인받았습니다.
+0-offline-mvp는 앱·지도·차트·집계/수집기·서버 조회·합성 E2E를 구현합니다.
+실제 API 샘플·데이터 기준 확정·DB 통합·실제 적재·배포는 1-live-data에서 검증합니다.
+개발용 합성 자료는 명시적 demo 명령에서만 표시하고 실제 통계가 아니라는 안내를 둡니다.
+
+샘플 도구는 Node 26에서 외부 패키지 없이 동작합니다. 환경 파일을 직접 읽지 않고
+상속된 `MLIT_API_KEY`만 사용하며 거래 원문·주소·실제 가격·키를 출력하지 않습니다.
+23구×20분기의 후보 주택 조건별 건수, Use/Purpose 분포와 숫자 필드 형태만 JSON으로 출력합니다.
+
+아래는 **사용자가 자신의 터미널에서 실행하는 명령**입니다. 에이전트는 `.env` 파일을
+열람·검색·소싱하거나 이 명령을 대신 실행하지 않습니다. 생성된 비식별 JSON은 에이전트가 확인할 수 있습니다.
+
+```bash
+node --env-file=.env scripts/sample-mlit.ts --latest > /private/tmp/trizon-estate-mlit-sample.json
+```
+
+`--latest`는 완료된 분기부터 데이터가 있는 후보를 찾으며 공식 공표 안내와 대조해야 합니다.
+공표가 확인된 분기를 직접 지정하려면 `--latest` 대신 `--quarter YYYY-QN`을 사용합니다.
+인증 오류·키 누락·스키마 오류는 안전한 오류 코드로 종료하고 원본 응답은 출력하지 않습니다.
+주택 조건·표본 임계값은 도구가 확정하지 않습니다. 실제 API 결과와 합성 테스트는 구분합니다.
+
+DB 검증에는 Docker가 동작하는 로컬 Supabase가 필요합니다. 클라우드 반영에는 전용 프로젝트를
+지정해야 하며 기존 다른 앱의 프로젝트를 임의로 사용하지 않습니다. 웹 배포 변수는
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` 두 개이고 MLIT·service_role 키는 운영자 환경에만 둡니다.
 
 ## Codex에서 시작하기
 
@@ -54,7 +84,7 @@ cp -n prompts/harness-command.md ~/.codex/prompts/harness.md
 ```text
 /prompts:harness
 /prompts:harness MVP 구현을 위한 첫 phase를 설계해줘
-/prompts:harness 0-mvp 실행해줘
+/prompts:harness 0-offline-mvp 실행해줘
 ```
 
 Codex의 사용자 정의 슬래시 명령은 `/prompts:<이름>` 형식을 사용합니다.
@@ -65,7 +95,7 @@ Codex의 사용자 정의 슬래시 명령은 `/prompts:<이름>` 형식을 사�
 ```text
 $harness
 $harness MVP 구현을 위한 첫 phase를 설계해줘
-$harness 0-mvp 실행해줘
+$harness 0-offline-mvp 실행해줘
 $harness 진행 현황 알려줘
 $harness 변경 사항 리뷰해줘
 ```
@@ -81,21 +111,18 @@ $harness 변경 사항 리뷰해줘
 
 ## 초기화와 실행
 
-아래 스택과 AC는 하네스 자체를 검증하는 예시입니다. 제품을 만들기 전 프로젝트에 맞게 바꾸세요.
+문서가 이미 작성되어 있으므로 `scripts/init.py`로 정식 문서를 덮어쓰지 않습니다.
+실행용 phase가 이미 있으므로 다시 생성하지 않고 검증 후 실행합니다.
 
 ```bash
-# 프로젝트 규칙과 설계 문서 생성
-python3 scripts/init.py --name trizon-estate --stack "Python 3.10+" --ac "python3 -m pytest scripts/ -q"
+# 두 phase의 지시문·인덱스 검증
+python3 scripts/validate_phase.py --all
 
-# phase와 step 파일 생성
-python3 scripts/new_phase.py 0-mvp --steps project-setup,core-types,api-layer
+# API 키 없이 앱 구현 (프로젝트 훅 신뢰와 기존 변경 처리 확인 후)
+python3 scripts/execute.py 0-offline-mvp
 
-# phases/0-mvp/stepN.md의 작업 내용을 채운 뒤 검증
-python3 scripts/validate_phase.py 0-mvp
-
-# 준비된 phase 실행
-python3 scripts/execute.py 0-mvp
-python3 scripts/execute.py 0-mvp --push
+# API 발급·실제 샘플·필수 권한 준비 후 별도로 실행
+python3 scripts/execute.py 1-live-data
 ```
 
 `execute.py`도 같은 프로젝트 가드 설정을 전달합니다. 먼저 프로젝트 실행기에서 훅을 신뢰하세요.
@@ -181,10 +208,12 @@ Next.js 진입 파일(`page`·`layout`·`loading`·`error`·`not-found`)은 제�
 
 ```bash
 python3 -m pip install pytest
-python3 -m pytest scripts/ -q
+python3 -m pytest scripts/ -q --confcutdir=scripts --rootdir=scripts -p no:cacheprovider
+node --test scripts/sample-mlit.test.ts
 ```
 
-테스트는 실제 모델을 호출하지 않습니다. CLI 호출·이벤트 처리·실패 복구는 모의 응답과 임시 실행 파일로 검증합니다.
+Python 테스트는 실제 모델을 호출하지 않습니다. CLI 호출·이벤트 처리·실패 복구는 모의 응답과 임시 실행 파일로 검증합니다.
+탐색 범위를 scripts로 제한해 보호된 환경 파일을 검사하지 않습니다. Node 테스트는 합성 API 응답으로 사전 샘플 도구를 검증하며 실제 API·제품 빌드·DB 검증은 아닙니다.
 
 참고: [Codex 비대화형 실행](https://learn.chatgpt.com/docs/non-interactive-mode),
 [Codex 훅 설정과 신뢰](https://learn.chatgpt.com/docs/hooks).
