@@ -1,0 +1,65 @@
+{
+  "project": "trizon-estate",
+  "phase": "0-offline-mvp",
+  "steps": [
+    {
+      "step": 0,
+      "name": "project-setup",
+      "status": "error",
+      "started_at": "2026-11-07T06:37:50+0900",
+      "error_message": "[3회 시도 후 실패] Codex CLI exit code 1: workspace routing discovery failed",
+      "failed_at": "2026-11-07T06:38:53+0900"
+    },
+    {
+      "step": 1,
+      "name": "market-contract",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "domain-aggregation",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "ingest-cli",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "server-market-data",
+      "status": "pending"
+    },
+    {
+      "step": 5,
+      "name": "ward-geometry",
+      "status": "pending"
+    },
+    {
+      "step": 6,
+      "name": "ward-map",
+      "status": "pending"
+    },
+    {
+      "step": 7,
+      "name": "price-chart",
+      "status": "pending"
+    },
+    {
+      "step": 8,
+      "name": "ward-panel",
+      "status": "pending"
+    },
+    {
+      "step": 9,
+      "name": "explorer-screen",
+      "status": "pending"
+    },
+    {
+      "step": 10,
+      "name": "e2e-verification",
+      "status": "pending"
+    }
+  ],
+  "created_at": "2026-11-07T06:37:50+0900"
+}
