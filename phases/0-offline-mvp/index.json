@@ -45,7 +45,10 @@
     {
       "step": 5,
       "name": "ward-geometry",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-11-08T21:13:42+0900",
+      "summary": "공식 2026-01-01 N03 도쿄 GeoJSON을 공유 topology·20m 단순화로 WGS84 23구/131,612바이트 자산과 본토 내부 한·일 대표점 23개로 가공; 원본 해시 고정 geo:build·CC BY 4.0/근사 좌표변환/출처·재현 기록 및 선행 실패 테스트 후 지정 AC 6개(Python 131·샘플 15·Node 83·Vitest 325, check/lint/build)·바이트 동일 재현 통과, 실제 API/DB/배포 미검증.",
+      "completed_at": "2026-11-08T21:23:08+0900"
     },
     {
       "step": 6,
