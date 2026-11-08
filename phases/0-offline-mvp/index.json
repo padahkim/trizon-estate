@@ -21,7 +21,10 @@
     {
       "step": 2,
       "name": "domain-aggregation",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-11-08T17:45:52+0900",
+      "summary": "normalizeTransactions·aggregateMarket·median과 비공개 원천/분기 교체 payload 타입 구현; 명시적 주택/표본 기준·제외 사유·동일 거래 보존·23구×20분기·결측/실제 0% YoY 및 일반 Node CLI import 검증, 테스트 선행 실패 후 AC 6개(Python 131·샘플 15·실행기 9·Vitest 276, check/lint/build) 통과·실제 API/DB/배포 미검증.",
+      "completed_at": "2026-11-08T17:51:57+0900"
     },
     {
       "step": 3,
