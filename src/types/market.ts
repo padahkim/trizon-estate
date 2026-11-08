@@ -44,5 +44,6 @@ export interface MarketData extends SamplePolicy {
 }
 
 export type MarketResult =
-  | { marketData: MarketData; error: null }
+  // Present only for explicit development demo; callers must show the fixture notice.
+  | { marketData: MarketData; error: null; isDemo?: true }
   | { marketData: null; error: null | "unavailable" };
