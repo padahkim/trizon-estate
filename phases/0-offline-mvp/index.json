@@ -29,7 +29,10 @@
     {
       "step": 3,
       "name": "ingest-cli",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-11-08T17:51:58+0900",
+      "summary": "공식 XIT001 계약 기반 fetchQuarter·ingest·주입 publishSnapshot과 상속 환경/명시 criteria CLI·운영 README·supabase-js 단일 apply_market_snapshot transport 구현; 테스트 선행 실패 후 수집기 62개로 순차 20분기·최대 3회 재시도·중간 실패 쓰기 0회/완료 1회·리다이렉트/비밀 경계 검증, 지정 AC 6개(Python 131·샘플 15·Node 71·Vitest 276, check/lint/build)와 키 없는 ingest help 통과·실제 API/DB/배포 미검증.",
+      "completed_at": "2026-11-08T21:07:27+0900"
     },
     {
       "step": 4,
