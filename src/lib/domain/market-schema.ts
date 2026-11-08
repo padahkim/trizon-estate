@@ -1,6 +1,6 @@
 import type { MarketData, Quarter, QuarterPoint, SamplePolicy, WardCode, WardMarket, YoyStatus } from "../../types/market";
-import { isQuarter, quartersEndingAt } from "./quarters";
-import { isWardCode, WARD_CODES } from "./wards";
+import { isQuarter, quartersEndingAt } from "./quarters.ts";
+import { isWardCode, WARD_CODES } from "./wards.ts";
 
 function invalid(path: string): never {
   // Field paths only: never include untrusted payloads in errors or logs.
