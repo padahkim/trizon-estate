@@ -13,7 +13,10 @@
     {
       "step": 1,
       "name": "market-contract",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-11-08T17:39:47+0900",
+      "summary": "MarketData 등 공개 타입·명시적 SamplePolicy/HousingRule·23구 한/일 이름·quartersEndingAt/quarterStartDate·parseMarketData와 재현 가능한 개발용 합성 fixture 구현; 테스트 선행 실패 확인 후 지정 AC 6개(Python 131·샘플 15·실행기 9·Vitest 128, check/lint/build) 통과, 운영 폴백 연결 없음·실제 API/DB/배포 미검증.",
+      "completed_at": "2026-11-08T17:45:51+0900"
     },
     {
       "step": 2,
