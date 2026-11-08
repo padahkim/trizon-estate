@@ -23,6 +23,8 @@
 
 package scripts dev, dev:demo, check, lint, test, build, start, test:e2e를 실제 제공한다. test는 비대화형 단위 테스트, E2E는 production build/start와 Chromium을 사용한다. 현재 root 사용자 환경 파일을 읽는 dotenv/autoload를 넣지 않는다. dev:demo는 후속 step의 명시적 합성 경로를 위한 스크립트이며 초기에는 shell만 보여도 된다. .runtime/, .next/, 테스트 결과를 gitignore하고 AGENT의 현재 실행 가능한 AC와 README를 갱신한다. 새 primitive는 꼭 필요한 것만 추가한다.
 
+재개 시 이미 작성된 앱·실행기·테스트·정확한 lockfile을 보존하고 현재 구현과 검증 결과를 읽는다. 제품 초기화를 반복하지 않는다. 실제 dev 동기화는 이전 step0-output.json에서 이미 검증됐으며, 관련 구현 변경이 없다면 별도 개발 서버를 다시 띄울 필요가 없다. 필요한 서버 검증은 Playwright webServer 또는 실행 시간 제한과 finally 정리를 갖춘 Node/Python 코드가 직접 자식을 시작·종료하게 한다. write_stdin 종료 입력에 의존하는 장시간 도구 세션을 만들지 않는다. 기존 개발 서버 3102는 하네스 종료 뒤 ECONNREFUSED로 실제 종료를 확인했다. 이 사항은 지정 AC 생략이나 실패 테스트 삭제를 허용하지 않는다.
+
 ## Acceptance Criteria
 
 ```bash

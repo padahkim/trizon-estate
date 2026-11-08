@@ -624,3 +624,188 @@ class TestCheckBlockers:
         with pytest.raises(SystemExit) as exc_info:
             inst._check_blockers()
         assert exc_info.value.code == 2
+
+
+class TestEnvironmentPreflight:
+    def results(self, executor, *, child_items=None):
+        command = ("pwd && git status --short && node --version && codex --version && "
+                   "npm ping --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000")
+        if child_items is None:
+            child_items = [{"type": "item.completed", "item": {
+                "type": "command_execution", "command": f"/bin/zsh -lc '{command}'",
+                "exit_code": 0, "status": "completed",
+                "aggregated_output": executor._root + "\nv26.13.0\ncodex-cli 0.167.0\n",
+            }}]
+        events = child_items + [{"type": "turn.completed"}]
+        return [
+            subprocess.CompletedProcess([], 0, "v26.13.0\n", ""),
+            subprocess.CompletedProcess([], 0, "codex-cli 0.167.0\n", ""),
+            subprocess.CompletedProcess([], 0, executor._root + "\n", ""),
+            subprocess.CompletedProcess([], 0, '{"overallStatus":"ok"}', ""),
+            subprocess.CompletedProcess([], 0, "\n".join(map(json.dumps, events)), ""),
+        ]
+
+    def test_success_requires_native_sandbox_and_actual_child_command(self, executor):
+        with patch.object(ex.subprocess, "run", side_effect=self.results(executor)) as run:
+            executor._check_execution_environment()
+        commands = [call.args[0] for call in run.call_args_list]
+        assert commands[2] == ["codex", "sandbox", "--", "/bin/pwd"]
+        assert commands[3] == ["codex", "doctor", "--network-only", "--json"]
+        child = commands[4]
+        assert "features.hooks=true" in child
+        assert "sandbox_workspace_write.network_access=true" in child
+        assert child[child.index("--sandbox") + 1] == "workspace-write"
+        assert child[child.index("--ask-for-approval") + 1] == "never"
+        assert not any("danger" in part or "bypass" in part for part in child)
+        assert executor._environment_verified
+
+    def test_sandbox_failure_stops_before_model_without_state_changes(self, executor, capsys):
+        results = self.results(executor)[:3]
+        results[2] = subprocess.CompletedProcess([], 71, "", "sandbox-exec: sandbox_apply: Operation not permitted")
+        before = executor._index_file.read_bytes()
+        with patch.object(ex.subprocess, "run", side_effect=results) as run:
+            with pytest.raises(SystemExit) as error:
+                executor._check_execution_environment()
+        assert error.value.code == 2
+        assert run.call_count == 3
+        assert executor._index_file.read_bytes() == before
+        assert "sandbox_apply" in capsys.readouterr().out
+        assert not getattr(executor, "_environment_verified", False)
+
+    def test_text_success_without_command_evidence_is_rejected(self, executor):
+        items = [{"type": "item.completed", "item": {
+            "type": "agent_message", "text": "COMMAND_EXECUTION_OK"}}]
+        with patch.object(ex.subprocess, "run", side_effect=self.results(executor, child_items=items)):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+
+    def test_child_version_success_without_npm_network_probe_is_rejected(self, executor):
+        items = [{"type": "item.completed", "item": {
+            "type": "command_execution", "command": "pwd && git status --short && node --version && codex --version",
+            "exit_code": 0, "aggregated_output": executor._root + "\nv26.13.0\ncodex-cli 0.167.0\n"}}]
+        with patch.object(ex.subprocess, "run", side_effect=self.results(executor, child_items=items)):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+
+    def test_child_sandbox_failure_is_rejected_even_with_completed_turn(self, executor):
+        items = [{"type": "item.completed", "item": {
+            "type": "command_execution", "command": "pwd && git status --short && node --version && codex --version",
+            "exit_code": 71, "aggregated_output": "sandbox_apply: Operation not permitted"}}]
+        with patch.object(ex.subprocess, "run", side_effect=self.results(executor, child_items=items)):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+
+    def test_network_error_stops_before_child(self, executor):
+        results = self.results(executor)[:4]
+        results[3] = subprocess.CompletedProcess([], 0, '{"overallStatus":"error"}', "")
+        with patch.object(ex.subprocess, "run", side_effect=results) as run:
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+        assert run.call_count == 4
+
+    def test_old_terminal_versions_show_actual_versions_and_paths_before_stopping(self, executor, capsys):
+        results = [
+            subprocess.CompletedProcess([], 0, "v24.14.1\n", ""),
+            subprocess.CompletedProcess([], 0, "codex-cli 0.159.0\n", ""),
+        ]
+        with patch.object(ex.subprocess, "run", side_effect=results) as run, \
+             patch.object(ex.shutil, "which", side_effect=["/old/bin/node", "/old/bin/codex"]):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+        assert run.call_count == 2
+        output = capsys.readouterr().out
+        for actual in ("v24.14.1", "codex-cli 0.159.0", "/old/bin/node", "/old/bin/codex", "nvm use 26.13.0"):
+            assert actual in output
+
+    def test_timeout_does_not_reset_state(self, executor):
+        before = executor._index_file.read_bytes()
+        with patch.object(ex.subprocess, "run", side_effect=subprocess.TimeoutExpired("codex", 30)):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+        assert executor._index_file.read_bytes() == before
+
+    def test_empty_native_pwd_is_not_success(self, executor, monkeypatch):
+        monkeypatch.chdir(executor._root)
+        results = self.results(executor)[:3]
+        results[2] = subprocess.CompletedProcess([], 0, "", "")
+        with patch.object(ex.subprocess, "run", side_effect=results):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+
+    def test_failed_preflight_prevents_recovery_git_and_step_invocation(self, executor):
+        before = executor._index_file.read_bytes()
+        with patch.object(executor, "_check_codex_cli"), \
+             patch.object(executor, "_check_execution_environment", side_effect=SystemExit(2)), \
+             patch.object(executor, "_recover_environment_failure") as recover, \
+             patch.object(executor, "_run_git") as git, \
+             patch.object(executor, "_invoke_codex") as invoke:
+            with pytest.raises(SystemExit):
+                executor.run(recover_environment=True)
+        recover.assert_not_called()
+        git.assert_not_called()
+        invoke.assert_not_called()
+        assert executor._index_file.read_bytes() == before
+
+
+class TestEnvironmentRecovery:
+    def setup_blocked(self, executor, top_index):
+        executor._phase_dir_name = "0-offline-mvp"
+        executor._top_index_file = top_index
+        data = json.loads(executor._index_file.read_text())
+        data["steps"][0].update(status="blocked", blocked_reason="sandbox_apply: Operation not permitted")
+        executor._write_json(executor._index_file, data)
+        top = json.loads(top_index.read_text())
+        top["phases"][0].update(dir="0-offline-mvp", status="blocked")
+        executor._write_json(top_index, top)
+        return data
+
+    def test_recovery_requires_verified_environment(self, executor, top_index):
+        self.setup_blocked(executor, top_index)
+        before = executor._index_file.read_bytes()
+        with pytest.raises(SystemExit):
+            executor._recover_environment_failure()
+        assert executor._index_file.read_bytes() == before
+
+    @pytest.mark.parametrize("reason", ["sandbox_apply: Operation not permitted", "getaddrinfo ENOTFOUND registry.npmjs.org"])
+    def test_recovery_resets_only_known_environment_failure_then_validates(self, executor, top_index, reason):
+        data = self.setup_blocked(executor, top_index)
+        data["steps"][0]["blocked_reason"] = reason
+        executor._write_json(executor._index_file, data)
+        executor._environment_verified = True
+        def validate(command, **kwargs):
+            current = json.loads(executor._index_file.read_text())
+            assert current["steps"][0]["status"] == "pending"
+            assert "blocked_reason" not in current["steps"][0]
+            assert current["steps"][1:] == data["steps"][1:]
+            assert command[-2:] == [str(Path(executor._root) / "scripts/validate_phase.py"), "0-offline-mvp"]
+            return subprocess.CompletedProcess(command, 0, "ok", "")
+        with patch.object(ex.subprocess, "run", side_effect=validate):
+            executor._recover_environment_failure()
+        top = json.loads(top_index.read_text())
+        assert top["phases"][0]["status"] == "pending"
+        assert top["phases"][1] == {"dir": "1-polish", "status": "pending"}
+
+    def test_validation_failure_restores_exact_original_indexes(self, executor, top_index):
+        self.setup_blocked(executor, top_index)
+        executor._environment_verified = True
+        before = [p.read_bytes() for p in (executor._index_file, top_index)]
+        with patch.object(ex.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "invalid", "")):
+            with pytest.raises(SystemExit):
+                executor._recover_environment_failure()
+        assert [p.read_bytes() for p in (executor._index_file, top_index)] == before
+
+    def test_unrelated_blocker_cannot_be_automatically_reset(self, executor, top_index):
+        data = self.setup_blocked(executor, top_index)
+        data["steps"][0]["blocked_reason"] = "API key required"
+        executor._write_json(executor._index_file, data)
+        executor._environment_verified = True
+        before = executor._index_file.read_bytes()
+        with pytest.raises(SystemExit):
+            executor._recover_environment_failure()
+        assert executor._index_file.read_bytes() == before
+
+    def test_second_executor_cannot_start_while_lock_is_held(self, executor):
+        with executor._execution_lock():
+            with pytest.raises(SystemExit):
+                with executor._execution_lock():
+                    pytest.fail("duplicate execution entered")

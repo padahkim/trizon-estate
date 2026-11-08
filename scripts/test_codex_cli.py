@@ -21,6 +21,7 @@ def test_launcher_selects_project_without_registering_duplicate_hooks(tmp_path):
     command = codex_command(project)
     assert command[command.index("--cd") + 1] == str(project)
     assert "features.hooks=true" in command
+    assert "sandbox_workspace_write.network_access=true" in command
     assert not any(arg.startswith("hooks.") for arg in command)
     assert not any(arg.startswith("--dangerously-") for arg in command)
 

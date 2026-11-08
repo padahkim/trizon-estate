@@ -1,7 +1,7 @@
 # 프로젝트: trizon-estate
 
 도쿄 23구의 중고 맨션 매매가격 수준과 추이를 한국어 지도·차트로 탐색하는 공개 웹서비스.
-현재 저장소에는 Python 하네스와 기획 문서가 있으며 제품 앱은 아직 초기화하지 않았다.
+Python 하네스와 기획 문서, Next.js App Router 앱 셸이 있다. 지도·차트·데이터 기능은 후속 step에서 구현한다.
 
 ## 문서와 작업 흐름
 
@@ -44,8 +44,13 @@
 - CRITICAL: 새 기능 구현 시 의미 있는 테스트를 먼저 작성하고 실패를 확인한 뒤 통과하는 구현을 작성한다(TDD).
 - 프로젝트 실행기는 `python3 scripts/codex_cli.py`, 준비된 phase 실행은 `python3 scripts/execute.py <phase-name>`이다.
 - 샌드박스를 유지하고 Codex `/hooks`에서 프로젝트 훅을 직접 확인·신뢰한다. 스킬이나 실행 편의를 이유로 가드를 우회하지 않는다.
+- 실행 환경의 알려진 실패와 재개 전 점검은 `README.md`의 `실행 환경 실패 기록 (2026-11-07)`을 먼저 읽는다. 채팅 연결이나 CLI의 텍스트 응답 성공만으로 하네스 실행 가능을 판단하지 않는다. 별도 CLI의 네트워크와 자식 workspace-write 샌드박스에서의 실제 명령 실행을 각각 확인한다.
+- 2026-11-07 사용자가 모든 프로젝트 훅의 Trusted 상태를 확인했다. 훅이 변경되지 않았다면 같은 확인을 다시 요구하지 않는다. 네트워크·OS 샌드박스 실패를 훅 신뢰나 MLIT 키 문제로 오인하지 않는다.
+- 기본 로그인 셸에서 Node 26.13.0·Codex 0.167.0을 사용한다. 이번 환경에서 `login:false`는 Node 24·Codex 0.159.0을 선택했으므로 실행 전 실제 버전을 확인한다.
+- 공통 런처는 workspace-write 파일시스템 샌드박스·훅을 유지하면서 `sandbox_workspace_write.network_access=true`를 명시한다. 부모 모델 연결과 자식 명령 네트워크는 별개이며, 실행 전 자식의 실제 npm 레지스트리 접근까지 점검한다.
 - phase의 각 step은 필요한 문서·인터페이스·AC를 자체적으로 포함한다. 이전 대화만 참조하지 않는다.
 - 하네스가 실행한 step에서는 에이전트가 git commit·push를 하지 않는다. 커밋은 하네스가 담당한다.
+- 검증용 dev/demo/fixture 서버는 Playwright webServer 또는 실행 시간 제한이 있는 Node/Python 검증 코드가 직접 시작하고 `finally`에서 자신이 시작한 자식만 종료한다. 종료 입력에 별도 승인이 필요한 대화형 도구 세션을 장시간 열어 두지 않는다. 이미 통과한 실제 검증은 관련 변경이 없으면 반복하지 않는다. 도구 세션 종료 실패만으로 서버가 남아 있다고 단정하지 말고 해당 로컬 포트 종료 여부를 확인한다. 승인 거부를 우회하지 않는다.
 - 커밋 메시지는 conventional commits 형식(feat:, fix:, docs:, refactor:)을 따른다.
 
 ## 현재 실행 가능한 Acceptance Criteria
@@ -53,12 +58,21 @@
 ```bash
 python3 -m pytest scripts/ -q --confcutdir=scripts --rootdir=scripts -p no:cacheprovider
 node --test scripts/sample-mlit.test.ts
+npm run check
+npm run lint
+npm test
+npm run build
+npm run test:e2e -- --grep app-shell
 ```
 
-첫 명령은 보호된 환경 파일이 있는 루트를 수집 탐색하지 않는 하네스 검증이다. 둘째는 사용자 샘플 도구의 합성 테스트다. 제품 빌드·실제 API·DB 검증이 아니다. 샘플 도구는 Node 26에서 외부 의존성 없이 실행한다.
+첫 명령은 보호된 환경 파일이 있는 루트를 수집 탐색하지 않는 하네스 검증이다. 둘째는 외부 의존성 없는 사용자 샘플 도구의 합성 테스트다. npm AC는 앱 셸·실행 경계·production Chromium을 검증하며 실제 API·DB·배포 검증이 아니다.
 
-## 앱 초기화 후 추가할 명령
+## 제품 실행 명령과 경계
 
-제품 초기화 step에서 `dev`, `check`, `lint`, `test`, `build`, `test:e2e` 스크립트를 실제로 제공하고 이 문서를 갱신한다.
-그 후 제품 구현 step의 AC에는 `npm run check`, `npm run lint`, `npm test`, `npm run build`와 해당 기능의 E2E 검증을 명시한다.
-지금은 해당 npm 명령을 실행하거나 성공했다고 보고하지 않는다.
+- `npm run dev`, `npm run dev:demo`, `npm run build`, `npm run start`는 `scripts/run-next.ts`를 통해 `.runtime/app`에서만 Next를 실행한다. Next를 저장소 루트에서 직접 실행하지 않는다.
+- `prepareRuntime(root, target)`는 src·public·명시한 설정만 이름/확장자 검사 후 복사하고 심볼릭 링크·환경 파일·숨김 개인 경로를 따라가지 않는다. `.runtime/` 조상과 `.next`의 링크도 거부한다. node_modules만 설치된 로컬 의존성으로 연결한다.
+- dev는 허용된 파일의 변경·삭제를 동기화한다. build/start는 같은 runtime·빌드를 사용한다. 공식 `--webpack` 모드로 링크된 의존성을 사용하며 Next 환경 로드 내부 플래그는 변경하지 않는다.
+- 운영자 키·`NEXT_PUBLIC_` 변수는 Next 자식 환경에서 제외한다. demo는 dev에서만 명시적으로 허용하며 현재는 셸만 표시한다. 후속 합성 자료에는 필수 예시 고지를 적용한다.
+- Vitest의 `envDir: false`로 환경 파일 자동 로드를 막는다. check/lint는 명시한 소스·설정만 검사한다.
+- 최초 E2E 브라우저 설치는 `PLAYWRIGHT_BROWSERS_PATH=.runtime/browsers npm exec -- playwright install chromium`이다. E2E는 매번 격리 production build/start를 실행한다.
+- 이후 제품 구현 step AC에는 `npm run check`, `npm run lint`, `npm test`, `npm run build`와 해당 기능의 E2E를 포함한다.
