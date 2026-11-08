@@ -81,6 +81,40 @@ phases/                # 기존 harness 단계·상태
 - 범례는 기준 분기 전체 유효 가격에서 계산한다. 구·기간 선택은 입력이 아니다. 동일값·전체 결측·반올림 경계 중복도 처리한다.
 - 마커·맵·리스너·ResizeObserver 정리. 초기화·WebGL 오류는 지도 영역에서 처리하고 구 선택창 유지.
 
+### N03 정적 경계 자산 (step 5, 2026-11-08 확인)
+
+- 공식 [2026년 N03 안내](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)의 **도쿄 배포본만** 사용한다. [공식 ZIP](https://nlftp.mlit.go.jp/ksj/gml/data/N03/N03-2026/N03-20260101_13_GML.zip)은 인증 없이 내려받으며 기준일은 **2026-01-01**이다. GeoJSON 항목은 `N03-20260101_13.geojson`, 구 코드는 `N03_007`이다.
+- 이용조건은 **CC BY 4.0**이다. [국토수치정보 이용약관](https://nlftp.mlit.go.jp/ksj/other/agreement_01.html)에 따라 국토교통성 출처와 본 서비스의 병합·단순화·좌표 변환 가공 사실을 표시한다. 원전의 국토지리원 복제 승인 표기도 출처 파일에 보존한다. 경계 미확정 지역의 잠정 경계는 공식 원자료의 한계다.
+- 원본은 **JGD2011 경위도(EPSG:6668, GRS80)**이며 GeoJSON 배열은 경도·위도 순이다. Mapshaper의 `-proj wgs84 from=EPSG:6668`로 WGS84 경위도에 맞춘다. 이 경로는 datum 이동을 0으로 근사하며 시점·보정 격자를 적용하지 않는다. 단순화한 탐색 지도용이고 측량 정밀도의 변환을 주장하지 않는다. 출력은 **RFC 7946 / EPSG:4326**, 경도·위도 순서이며 이전 `crs` 속성을 제거하고 소수점 6자리로 출력한다.
+- `scripts/geo/build-wards.mjs`는 원본 SHA-256을 먼저 검사하고 `13101`~`13123`의 118개 feature만 선택한다. 도쿄·구명·유효 도형·좌표 범위를 검사한 뒤 **한 레이어의 공유 arc topology**에서 `-clean -dissolve N03_007`을 적용한다. 좌표 정밀도 축소 때 생길 수 있는 미세한 겹침을 피하도록 공유 경계를 정리한다. 각 구를 따로 단순화하지 않는다.
+- `-explode -simplify weighted interval=20m keep-shapes -clean -dissolve N03_007`로 작은 섬 component도 보호하며 20m 간격의 weighted Visvalingam 단순화를 적용한다. 20m는 알고리즘의 거리 매개변수이며 위치 오차 상한은 아니다. 실제 118개 polygon component를 유지하며 31,242개 좌표를 5,596개로 줄였다. 최종 파일은 **131,612바이트**이고 500KB 미만으로 제한한다.
+- JSTS로 원본·결과 Polygon/MultiPolygon 유효성, 내부 면적 겹침 없음, 단순화 전후 동일한 56쌍의 공유 경계 인접 관계, 도쿄 23구 범위(경도 139.5~140, 위도 35.5~35.95), 구별 유일성을 검사한다. 각 구 최대 면적의 본토 polygon 내부점을 한 개만 생성하며 결과와 단순화 전 본토 모두의 내부인지 확인한다. 섬마다 라벨을 만들지 않는다.
+- 공개 계약: `/geo/tokyo-wards.geojson`은 정확히 23개 feature를 구 코드 오름차순으로 담는다. `id`와 `properties.wardCode`는 5자리 `WardCode`이며 `nameKo`·`nameJa`는 기존 `WARDS`와 같다. `src/lib/geo/ward-labels.ts`의 `WARD_LABELS`는 같은 순서의 `{wardCode, nameKo, nameJa, coordinates: readonly [longitude, latitude]}` 23개다. 마커·지도 UI는 후속 step에서 연결한다.
+- `public/geo/tokyo-wards.source.json`에 출처 URL·자료일·확인일·이용조건·좌표계/근사 변환·가공 명령·도구 버전·원본/결과/라벨 SHA-256·크기를 기록한다. 도구는 개발 의존성인 Mapshaper 0.7.101·JSTS 2.12.1로 lockfile에 고정한다. 원자료·ZIP·임시파일은 저장소에 넣지 않는다. 평소 테스트는 커밋된 자산과 작은 합성 가공 입력만 사용하며 네트워크를 요구하지 않는다.
+
+재현 명령(환경 파일을 읽거나 전달하지 않음):
+
+```bash
+npm ci --ignore-scripts --cache .runtime/npm-cache
+curl --fail --location --max-time 60 \
+  https://nlftp.mlit.go.jp/ksj/gml/data/N03/N03-2026/N03-20260101_13_GML.zip \
+  -o /tmp/trizon-N03-20260101_13_GML.zip
+python3 - <<'PYCODE'
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+archive = Path('/tmp/trizon-N03-20260101_13_GML.zip')
+assert sha256(archive.read_bytes()).hexdigest() == '94f10b26256566db970dd74b09d614f059c1e8a432f9244ac9c4add76c32ff16'
+with ZipFile(archive) as source:
+    content = source.read('N03-20260101_13.geojson')
+assert sha256(content).hexdigest() == '4a26ebbc6e8fbdbe3042780e4ed4577c0bdb0fa6b50114353b595f06d55e48ca'
+Path('/tmp/N03-20260101_13.geojson').write_bytes(content)
+PYCODE
+npm run geo:build -- /tmp/N03-20260101_13.geojson
+```
+
+원본 해시가 다르면 즉시 중단한다. 공식 자료가 갱신되면 출처·기준일·해시를 검토하고 테스트와 자산을 함께 갱신하며 검사를 끄지 않는다. `npm test`는 가공·홀/섬 대표점·공유 경계·출처/결과 해시 테스트도 실행한다.
+
 ## 차트와 탐색 상태
 
 - 페이지 client component의 `selectedWardCode`, `rangeYears`로 관리한다. URL·localStorage·복원 없음.

@@ -1,0 +1,39 @@
+{
+  "sourcePage": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html",
+  "sourceArchive": "https://nlftp.mlit.go.jp/ksj/gml/data/N03/N03-2026/N03-20260101_13_GML.zip",
+  "sourceEntry": "N03-20260101_13.geojson",
+  "archiveSha256": "94f10b26256566db970dd74b09d614f059c1e8a432f9244ac9c4add76c32ff16",
+  "sourceSha256": "4a26ebbc6e8fbdbe3042780e4ed4577c0bdb0fa6b50114353b595f06d55e48ca",
+  "dataDate": "2026-01-01",
+  "verifiedAt": "2026-11-08",
+  "license": "CC-BY-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "termsUrl": "https://nlftp.mlit.go.jp/ksj/other/agreement_01.html",
+  "attribution": "국토교통성(国土交通省) 국토수치정보 N03 행정구역(2026-01-01)을 trizon estate가 구별 병합·단순화·좌표 변환하여 가공했습니다. 국가가 직접 작성한 지도가 아닙니다.",
+  "upstreamAcknowledgement": "測量法に基づく国土地理院長承認（複製）R 7JHf 351",
+  "sourceCrs": "EPSG:6668 JGD2011 geographic (GRS80), source GeoJSON longitude/latitude",
+  "outputCrs": "EPSG:4326 WGS84 longitude/latitude, RFC 7946 (no crs member)",
+  "transformation": "Mapshaper -proj wgs84 from=EPSG:6668: JGD2011 / GRS80 to WGS84 geographic. Zero-shift datum approximation (no epoch/grid correction); suitable for this simplified overview, not surveying.",
+  "processing": [
+    "-clean -dissolve N03_007",
+    "-explode -simplify weighted interval=20m keep-shapes -clean -dissolve N03_007",
+    "-proj wgs84 from=EPSG:6668",
+    "-o result.geojson format=geojson precision=0.000001",
+    "JSTS validity, disjoint interiors, shared boundary adjacency; largest mainland polygon interior point (also checked before simplification)"
+  ],
+  "inputFeatures": 118,
+  "inputVertices": 31242,
+  "outputVertices": 5596,
+  "inputPolygons": 118,
+  "outputPolygons": 118,
+  "sharedBoundaryPairs": 56,
+  "featureCount": 23,
+  "outputBytes": 131612,
+  "outputSha256": "904b2173ad3bd04f25956185de0255b5392ae503f13054e1d7b4a46084b8efb3",
+  "labelsSha256": "45d92c80a777ac2657bf76e578ecd6fe1954cd379d30dd13e51f5443f88717ab",
+  "tools": {
+    "mapshaper": "0.7.101",
+    "jsts": "2.12.1"
+  },
+  "reproduce": "See docs/ARCHITECTURE.md N03 instructions: npm ci; download and verify Tokyo ZIP; extract only N03-20260101_13.geojson to /tmp; npm run geo:build -- /tmp/N03-20260101_13.geojson"
+}
