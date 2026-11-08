@@ -49,7 +49,7 @@ npm run test:e2e -- --grep app-shell
 npm run start -- --hostname 127.0.0.1 --port 3000
 ```
 
-`test`는 비대화형 Node 실행기 테스트와 Vitest 컴포넌트 테스트입니다.
+`test`는 비대화형 Node 실행기·수집기 테스트와 Vitest domain·컴포넌트 테스트입니다.
 E2E는 기존 서버를 재사용하지 않고 production build/start 후 Chromium에서 한국어·차콜 배경·키보드 링크·좁은 화면을 확인합니다.
 이는 실제 API·DB·배포 검증이 아닙니다. npm 캐시와 Chromium은 쓰기가 허용된 `.runtime/` 안에 둡니다.
 
@@ -94,6 +94,62 @@ node --env-file=.env scripts/sample-mlit.ts --latest > /private/tmp/trizon-estat
 DB 검증에는 Docker가 동작하는 로컬 Supabase가 필요합니다. 클라우드 반영에는 전용 프로젝트를
 지정해야 하며 기존 다른 앱의 프로젝트를 임의로 사용하지 않습니다. 웹 배포 변수는
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` 두 개이고 MLIT·service_role 키는 운영자 환경에만 둡니다.
+
+## 운영자 수집 CLI (step 3, 모의 검증)
+
+```bash
+npm run ingest -- --help
+```
+
+도움말은 키 없이 실행됩니다. 실제 실행에는 `--quarter YYYY-QN`과 `--criteria` JSON 파일 경로를
+모두 지정해야 합니다. 자동 최신 분기 탐색이나 주택·표본 기본값은 없습니다. criteria 구조는 다음과 같습니다.
+
+| 필드 | 필수 값 |
+| --- | --- |
+| `housingRule.allowedUses` | 실제 샘플 확인 후 확정한 `Use` 값의 비어 있지 않은 문자열 배열. 중복·앞뒤 공백 불허 |
+| `samplePolicy.minSampleCount` | 공개 하한인 양의 안전 정수 |
+| `samplePolicy.lowSampleThreshold` | 표본 적음 경계인 안전 정수, 공개 하한 이상 |
+
+최상위 필드는 `housingRule`, `samplePolicy`만 허용합니다. 하위 필드도 위 계약과 정확히 일치해야 합니다.
+`Purpose`를 `Use`로 대신하거나 혼합 용도를 부분 문자열로 허용하지 않습니다. 실제 샘플로 기준을 확정하고
+PRD·ADR에 기록한 뒤 사용자가 준비한 JSON을 전달합니다. 테스트의 합성 허용목록·숫자는 운영 기준이 아닙니다.
+파일은 일반 `.json`만 허용하며 경로의 심볼릭 링크와 보호된 환경 파일 이름을 거부합니다.
+macOS의 `/tmp` 같은 링크 경로 대신 실제 디렉터리 경로를 사용하세요.
+
+```bash
+npm run ingest -- --quarter YYYY-QN --criteria /absolute/path/approved-criteria.json
+```
+
+위 명령의 분기와 경로는 사용자가 확정한 값으로 바꿉니다. 인증·쓰기 대상은 상속된
+`MLIT_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`만 사용하며 파일에서 불러오지 않습니다.
+키를 명령 인자로 전달하지 마세요. CLI는 `.env` 계열을 읽거나 자동 로드하지 않으며 웹의 server-only 모듈도
+가져오지 않습니다. 원격 URL은 HTTPS만, 로컬 모의/통합 대상은 loopback HTTP도 허용합니다.
+웹에는 service_role 키를 전달하지 않습니다.
+
+공식 [XIT001 계약](https://www.reinfolib.mlit.go.jp/help/apiManual/xit001)을 확인해
+고정 host/path에 `language=ja`, `priceClassification=01`, `area=13`, 연도와 분기를 명시합니다.
+일본어 `PriceCategory`와 요청 분기를 검증하고, 다른 유형·23구 밖 자료·용도·숫자 내용은 기존 domain에서 정제합니다.
+기준을 포함한 20분기를 오래된 순으로 한 번에 하나씩 수집하며 분기 사이에 2초 간격을 둡니다.
+404와 정상 빈 배열은 명시적인 빈 분기입니다. 인증·스키마·그 외 영구 HTTP 오류와 리다이렉트는 즉시 중단합니다.
+네트워크/타임아웃·429·5xx만 초회 포함 최대 3회 시도하고 재시도 전 2초·4초 대기합니다.
+각 요청에는 본문 수신까지 20초 제한을 적용합니다.
+
+`fetchQuarter(quarter, key, dependencies)`와 `ingest(options, dependencies)`는 fetch·sleep을,
+ingest는 clock(`now`)·`publishSnapshot(snapshot)`도 주입받습니다. 20분기의 수집·검증·집계가 끝나야
+supabase-js로 **`apply_market_snapshot(snapshot jsonb)` RPC를 POST 1회** 호출합니다. JSON 인자는
+`{ snapshot: { replacements, marketData } }`이며, replacements는 빈 분기를 포함한 20개
+`{ source: "XIT001", quarter, rows: [{ rowOrdinal, payload }] }`, marketData는 23구×20분기 공개 계약입니다.
+원본 행은 비공개 반영 인자 안에만 보존하고 동일 가격·면적 거래도 서로 다른 행 순번을 유지합니다.
+단일 RPC의 원천/분기 교체·집계/메타데이터 갱신 트랜잭션과 DB 권한은 다음 live phase에서 구현·검증합니다.
+
+현재 검증은 합성 자료·spy·자동 종료되는 로컬 모의 HTTP 서버만 사용했습니다. **실제 API 수집·DB 적재·배포 성공을
+의미하지 않습니다.** DB 함수가 아직 없으므로 지금 실제 적재를 실행하지 마세요. 실제 기준 확정·전용 대상/권한 확인·
+live phase의 DB 검증을 마친 뒤 실행합니다. 출력은 단계·건수 또는 안전한 오류 코드이며 키·헤더·원문·경로를 출력하지 않습니다.
+성공 종료는 0, 실패는 1입니다. 오류 코드는 `INGEST_ARGUMENTS`, `INGEST_CRITERIA`, `INGEST_ENV`,
+`INGEST_MLIT_AUTH/SCHEMA/HTTP/REDIRECT/RATE_LIMIT/SERVER/NETWORK`, `INGEST_VALIDATION`,
+`INGEST_PUBLISH`, 예기치 않은 실패의 `INGEST_FAILED`입니다(슬래시 표기는 접미사별 개별 코드).
+수집·검증 도중 실패하면 쓰기는 0회입니다. 반영 요청은 자동 재시도하지 않으며, 응답 단절 시에는 DB 반영 여부를
+확인한 뒤 재실행합니다. DB 롤백 보장은 live phase의 실제 트랜잭션 테스트가 남아 있습니다.
 
 ## Codex에서 시작하기
 

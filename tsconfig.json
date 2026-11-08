@@ -17,6 +17,6 @@
     "plugins": [{ "name": "next" }],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/run-next.ts", "scripts/run-next.test.ts", "tests/**/*.ts", "*.config.ts", "next-env.d.ts", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/run-next.ts", "scripts/run-next.test.ts", "scripts/ingest/**/*.ts", "tests/**/*.ts", "*.config.ts", "next-env.d.ts", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
   "exclude": ["node_modules", ".runtime"]
 }

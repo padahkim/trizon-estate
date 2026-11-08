@@ -3,19 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "26.x" },
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "dev": "node scripts/run-next.ts dev --webpack",
     "dev:demo": "node scripts/run-next.ts dev --demo --webpack",
     "check": "tsc --noEmit",
-    "lint": "eslint src scripts/run-next.ts scripts/run-next.test.ts tests next.config.ts postcss.config.mjs eslint.config.mjs vitest.config.ts playwright.config.ts",
-    "test": "node --test scripts/run-next.test.ts && vitest run",
+    "lint": "eslint src scripts/run-next.ts scripts/run-next.test.ts scripts/ingest tests next.config.ts postcss.config.mjs eslint.config.mjs vitest.config.ts playwright.config.ts",
+    "test": "node --test scripts/run-next.test.ts scripts/ingest/*.test.ts && vitest run",
     "build": "node scripts/run-next.ts build --webpack",
     "start": "node scripts/run-next.ts start",
-    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=.runtime/browsers playwright test"
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=.runtime/browsers playwright test",
+    "ingest": "node scripts/ingest/cli.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "1.5.0",
+    "@supabase/supabase-js": "2.119.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "next": "16.4.5",
