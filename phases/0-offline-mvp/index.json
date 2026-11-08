@@ -37,7 +37,10 @@
     {
       "step": 4,
       "name": "server-market-data",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-11-08T21:07:28+0900",
+      "summary": "server-only readMarketEnv·loadMarketData와 loopback RPC fixture 구현; anon 단일 get_market_data·실제 HTTP 5초 중단·공개 스키마/빈·오류 구분·무캐시·development 전용 isDemo 및 production RSC/번들 비밀 경계 검증, 테스트 선행 실패 후 AC 6개(Python 131·샘플 15·Node 71·Vitest 325, check/lint/build) 통과·실제 API/DB/배포 미검증.",
+      "completed_at": "2026-11-08T21:13:42+0900"
     },
     {
       "step": 5,
