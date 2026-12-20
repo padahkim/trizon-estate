@@ -72,3 +72,13 @@ test("lists cuts by kind, hides listing details by default and labels relistings
   const detailed = formatReport(report, { details: true });
   assert.match(detailed, /재등록 추정.*합성맨션A.*170,000.*150,000.*example\.invalid\/b2/);
 });
+
+test("does not print control characters from already stored text", (t) => {
+  const { store, add } = setup(t);
+  const building = "합성\u001b]0;x\u0007맨션";
+  add([row("a", "1階", { building })]);
+  add([row("a", "1階", { building, rent: parseYen("16万円") })]);
+  const text = formatReport(buildReport(store), { details: true });
+  assert.match(text, /맨션/);
+  assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});

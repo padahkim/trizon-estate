@@ -35,11 +35,20 @@ function groupsFor(text: string, userAgent: string): Group[] {
   return groups.filter((group) => group.agents.includes(named ?? "*"));
 }
 
+// Greedy segment search: remote rules must not become backtracking regular expressions.
 function matches(rule: string, path: string): boolean {
   const anchored = rule.endsWith("$");
-  const pattern = (anchored ? rule.slice(0, -1) : rule).split("*")
-    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*");
-  return new RegExp(`^${pattern}${anchored ? "$" : ""}`).test(path);
+  const [prefix, ...rest] = (anchored ? rule.slice(0, -1) : rule).split("*");
+  if (!path.startsWith(prefix)) return false;
+  if (!rest.length) return !anchored || path === prefix;
+  const suffix = anchored ? rest.pop()! : "";
+  let position = prefix.length;
+  for (const part of rest) {
+    const found = path.indexOf(part, position);
+    if (found < 0) return false;
+    position = found + part.length;
+  }
+  return path.length - suffix.length >= position && path.endsWith(suffix);
 }
 
 export function isAllowed(robotsText: string, userAgent: string, pathWithQuery: string): boolean {

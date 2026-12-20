@@ -2,6 +2,7 @@ import { inCollectionScope, matchesDesired } from "./conditions.ts";
 import { identityKey } from "./judge.ts";
 import type { CutEvent, CutKind, Observation, RentalStore } from "./store.ts";
 import type { RentalRow } from "./types.ts";
+import { normalizeText } from "./values.ts";
 
 interface Retention { fromRun: number; toRun: number; compared: number; sameId: number; sharedSource: number }
 interface DetailedCut extends CutEvent { building: string; detailUrl: string }
@@ -110,7 +111,7 @@ export function formatReport(report: ObservationReport, options?: { details?: bo
     for (const kind of Object.keys(labels) as CutKind[]) lines.push(`${labels[kind]} ${cuts[kind].total}건 (희망 조건 ${cuts[kind].desired}건)`);
     if (options?.details) {
       lines.push("", "[최근 판정]", ...report.recent.map((event) =>
-        `${labels[event.kind]} · ${event.building} · ${yen(event.before)} → ${yen(event.after)} · ${event.detailUrl}`));
+        `${labels[event.kind]} · ${normalizeText(event.building)} · ${yen(event.before)} → ${yen(event.after)} · ${event.detailUrl}`));
       if (!report.recent.length) lines.push("없음");
     }
   }

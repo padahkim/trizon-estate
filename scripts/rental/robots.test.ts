@@ -24,3 +24,14 @@ test("prefers the group naming this agent and ignores other bots' groups", () =>
   assert.equal(crawlDelaySeconds("User-agent: otherbot\nCrawl-delay: 30\n", agent), null);
   assert.equal(isAllowed("User-agent: otherbot\nDisallow: /\n", agent, "/x"), true);
 });
+
+test("matches many wildcards without backtracking", () => {
+  const text = `User-agent: *\nDisallow: /${"*a".repeat(40)}b\nDisallow: /x*yz$\nDisallow: /m*n*$\n`;
+  const started = performance.now();
+  assert.equal(isAllowed(text, agent, `/${"a".repeat(200)}`), true);
+  assert.ok(performance.now() - started < 500);
+  assert.equal(isAllowed(text, agent, "/x-yz-yz"), false);
+  assert.equal(isAllowed(text, agent, "/xyz-"), true);
+  assert.equal(isAllowed(text, agent, "/m1n2"), false);
+  assert.equal(isAllowed("User-agent: *\nDisallow: /ab*b$\n", agent, "/ab"), true);
+});

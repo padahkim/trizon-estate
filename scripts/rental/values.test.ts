@@ -54,3 +54,8 @@ test("monthly total includes management fees and propagates unknown values", () 
   assert.equal(monthlyTotal(parseYen("18万円"), parseYen("")), null);
   assert.equal(monthlyTotal(parseYen("9007199254740991円"), parseYen("1円")), null);
 });
+
+test("removes terminal control and bidirectional override characters", () => {
+  assert.equal(normalizeText("합성\u001b[31m맨션\u0007\u009b\u202eA\u2066"), "합성[31m맨션A");
+  assert.equal(normalizeText("합성\n\t맨션"), "합성 맨션");
+});
