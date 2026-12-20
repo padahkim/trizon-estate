@@ -1,0 +1,41 @@
+{
+  "project": "trizon-estate",
+  "phase": "2-rental-collector",
+  "steps": [
+    {
+      "step": 0,
+      "name": "rental-types",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "list-parser",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "rental-store",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "cut-judge",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "polite-fetch",
+      "status": "pending"
+    },
+    {
+      "step": 5,
+      "name": "collect-command",
+      "status": "pending"
+    },
+    {
+      "step": 6,
+      "name": "observation-report",
+      "status": "pending"
+    }
+  ]
+}

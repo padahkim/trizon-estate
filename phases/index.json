@@ -8,6 +8,10 @@
     {
       "dir": "1-live-data",
       "status": "pending"
+    },
+    {
+      "dir": "2-rental-collector",
+      "status": "pending"
     }
   ]
 }
