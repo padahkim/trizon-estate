@@ -540,3 +540,18 @@ Python 테스트는 실제 모델을 호출하지 않습니다. CLI 호출·이�
 
 참고: [Codex 비대화형 실행](https://learn.chatgpt.com/docs/non-interactive-mode),
 [Codex 훅 설정과 신뢰](https://learn.chatgpt.com/docs/hooks).
+
+## 개인용 임대 수집기
+
+신주쿠구 임대 목록을 이 컴퓨터에만 저장하는 개인용 도구다. 공개 웹사이트·Supabase·Vercel과 연결되지 않으며 화면은 아직 없다.
+
+```bash
+npm run rental:collect               # 하루 1회 수집. 요청 간격 10초 이상
+npm run rental:report -- --details   # 관측 결과와 최근 인하. 요청 없음
+npm run rental:resume -- --confirm   # 중단 이유를 확인한 뒤에만 사용
+```
+
+- 실패한 실행도 그날의 1회로 센다. 같은 날 다시 실행하면 요청하지 않는다.
+- SUUMO가 거부하거나 접근 확인을 요구하면 중단 상태가 되고, 직접 해제할 때까지 요청하지 않는다. `npm run rental:report`에서 이유를 확인하고 브라우저로 사이트 상태를 본 뒤 재개 여부를 정한다.
+- 자료는 `~/Library/Application Support/personal-rental/rental.sqlite`에 있다. 수집이 실행 중이 아닐 때 `personal-rental` 폴더를 지우면 이력이 모두 삭제되며 복구할 수 없다.
+- 이력은 첫 수집일부터만 쌓인다. 사라진 광고가 계약됐다는 뜻은 아니다.

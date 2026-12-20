@@ -56,7 +56,7 @@ function positivePage(raw: string): number | null {
 }
 
 function advertisedCount(raw: string): number | null {
-  const match = /^(\d+|\d{1,3}(?:,\d{3})+) ?件$/.exec(normalizeText(raw));
+  const match = /^(\d+|\d{1,3}(?:,\d{3})+) ?件(?: |$)/.exec(normalizeText(raw));
   if (!match) return null;
   const count = Number(match[1].replace(/,/g, ""));
   return Number.isSafeInteger(count) ? count : null;

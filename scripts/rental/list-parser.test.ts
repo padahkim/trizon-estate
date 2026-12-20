@@ -157,3 +157,8 @@ test("does not execute scripts embedded in synthetic list HTML", () => {
   }));
   assert.equal(page.rows.length, 1);
 });
+
+test("reads the advertised count when the marker also contains a nested tooltip", () => {
+  const page = parseListPage(listHtml({ advertisedCount: "98765<span>件</span> <span class=\"tip\">掲載している物件総数です。</span>" }));
+  assert.equal(page.advertisedCount, 98765);
+});
