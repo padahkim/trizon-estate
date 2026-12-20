@@ -2,7 +2,8 @@
   "phases": [
     {
       "dir": "0-offline-mvp",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-20T21:21:42+0900"
     },
     {
       "dir": "1-live-data",

@@ -53,28 +53,40 @@
     {
       "step": 6,
       "name": "ward-map",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-11-08T21:23:09+0900",
+      "summary": "WardMap·MapLegend·buildPriceScale: 단일 MapLibre 인스턴스·로컬 N03·5단계 가격색·23개 한/일 라벨; UI 명세 지도 높이와 라벨 위치 조정, 좁은 화면의 겹친 라벨 숨김(선택 구 우선), 실제 Chromium 렌더링·외부 요청 없음 확인. 사용자 승인으로 하네스 밖에서 검증; 실제 API/DB/배포 미검증.",
+      "completed_at": "2026-12-20T21:21:42+0900"
     },
     {
       "step": 7,
       "name": "price-chart",
-      "status": "pending"
+      "status": "completed",
+      "summary": "PriceChart·QuarterReader·buildContinuousSegments: 연속 구간별 LineSeries 결측 단절·단일점·1/3/5년·마우스/터치/키보드 상세 읽기, 생성·그리기·캔버스 불가 실패를 차트 영역에서 처리; 실제 픽셀로 단절 확인. 사용자 승인으로 하네스 밖에서 검증; 실제 API/DB/배포 미검증.",
+      "completed_at": "2026-12-20T21:21:42+0900"
     },
     {
       "step": 8,
       "name": "ward-panel",
-      "status": "pending"
+      "status": "completed",
+      "summary": "WardPanel·SourceNotes·formatPrice/formatYoy: 정상·표본 적음·표본 부족·무자료·실제 0%·전년 결측 구분, 메타데이터 표본 기준과 필수 출처·가공 고지; 가격 자릿수는 미확정 표시 옵션. 사용자 승인으로 하네스 밖에서 검증; 실제 API/DB/배포 미검증.",
+      "completed_at": "2026-12-20T21:21:42+0900"
     },
     {
       "step": 9,
       "name": "explorer-screen",
-      "status": "pending"
+      "status": "completed",
+      "summary": "MarketExplorer·WardSelect·page/loading: 서버 조회 1회, 검색형 선택창·전체 보기·기간 유지·aria-live·차트 초점 이동·demo 고지, 오류/빈 상태 구분; 데스크톱·모바일 캡처 검토. 사용자 승인으로 하네스 밖에서 검증; 실제 API/DB/배포 미검증.",
+      "completed_at": "2026-12-20T21:21:42+0900"
     },
     {
       "step": 10,
       "name": "e2e-verification",
-      "status": "pending"
+      "status": "completed",
+      "summary": "합성 RPC production E2E 11개(키보드·지도·터치·자료 상태·결측·320px/200%·5초 제한·WebGL/캔버스 실패·CSP/비밀 경계), Python 141·샘플 15·Node 87·Vitest 373, check/lint/build 통과; AGENT/README 갱신. 사용자 승인으로 하네스 밖에서 검증; 실제 API/DB/배포 미검증.",
+      "completed_at": "2026-12-20T21:21:42+0900"
     }
   ],
-  "created_at": "2026-11-07T06:37:50+0900"
+  "created_at": "2026-11-07T06:37:50+0900",
+  "completed_at": "2026-12-20T21:21:42+0900"
 }
