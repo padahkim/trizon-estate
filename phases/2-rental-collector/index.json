@@ -5,7 +5,10 @@
     {
       "step": 0,
       "name": "rental-types",
-      "status": "pending"
+      "status": "completed",
+      "summary": "임대 자료형 Money·StationAccess·RentalRow, 값 해석 및 수집·희망 조건 순수 함수, test:rental/check/lint 연결을 구현하고 지정 AC 8개(테스트 627개·check·lint·build)를 모두 통과했다.",
+      "started_at": "2026-12-20T22:28:38+0900",
+      "completed_at": "2026-12-20T22:31:32+0900"
     },
     {
       "step": 1,
@@ -37,5 +40,6 @@
       "name": "observation-report",
       "status": "pending"
     }
-  ]
+  ],
+  "created_at": "2026-12-20T22:28:38+0900"
 }
