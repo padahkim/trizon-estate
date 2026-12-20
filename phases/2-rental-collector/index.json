@@ -13,7 +13,10 @@
     {
       "step": 1,
       "name": "list-parser",
-      "status": "pending"
+      "status": "completed",
+      "summary": "jsdom 기반 순수 parseListPage/ListPage/ListPageError와 합성 HTML 생성 fixture·테스트를 구현해 목록·페이지·필수 항목 오류·금액 결측·PR 제외·접근 확인/로그인을 검증했으며 지정 AC 7개(테스트 638개·check·lint)를 모두 통과했다.",
+      "started_at": "2026-12-20T22:31:32+0900",
+      "completed_at": "2026-12-20T22:36:08+0900"
     },
     {
       "step": 2,
