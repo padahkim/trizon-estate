@@ -21,28 +21,40 @@
     {
       "step": 2,
       "name": "rental-store",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-20T22:36:08+0900",
+      "summary": "로컬 SQLite 저장소(store.ts): 단일 트랜잭션 반영, 저장소 안 경로 거부. 하네스 밖에서 검증.",
+      "completed_at": "2026-12-20T22:44:05+0900"
     },
     {
       "step": 3,
       "name": "cut-judge",
-      "status": "pending"
+      "status": "completed",
+      "summary": "인하 판정 순수 함수(judge.ts): 확정·재등록 추정·초기비용. 하네스 밖에서 구현·검증.",
+      "completed_at": "2026-12-20T22:44:05+0900"
     },
     {
       "step": 4,
       "name": "polite-fetch",
-      "status": "pending"
+      "status": "completed",
+      "summary": "robots 판정과 순차 요청(robots.ts, fetch.ts): 10초 이상 간격, 거부 시 중단. 가짜 fetch로만 검증.",
+      "completed_at": "2026-12-20T22:44:05+0900"
     },
     {
       "step": 5,
       "name": "collect-command",
-      "status": "pending"
+      "status": "completed",
+      "summary": "하루 1회 수집 명령(collect.ts, lock.ts, cli.ts)과 rental:collect·rental:resume. 실제 수집은 미실행.",
+      "completed_at": "2026-12-20T22:44:05+0900"
     },
     {
       "step": 6,
       "name": "observation-report",
-      "status": "pending"
+      "status": "completed",
+      "summary": "관측 보고서(report.ts)와 rental:report, 문서 갱신. 전체 npm test·E2E 통과.",
+      "completed_at": "2026-12-20T22:44:05+0900"
     }
   ],
-  "created_at": "2026-12-20T22:28:38+0900"
+  "created_at": "2026-12-20T22:28:38+0900",
+  "completed_at": "2026-12-20T22:44:05+0900"
 }

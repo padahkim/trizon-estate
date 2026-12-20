@@ -11,7 +11,8 @@
     },
     {
       "dir": "2-rental-collector",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-20T22:44:05+0900"
     }
   ]
 }
