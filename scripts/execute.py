@@ -130,6 +130,11 @@ class StepExecutor:
     def _check_execution_environment(self):
         """Fail before a phase starts; model text alone is never success."""
         self._environment_verified = False
+        self._browser_verified = False
+        steps = self._read_json(self._index_file)["steps"]
+        unfinished = next((step for step in steps if step["status"] != "completed"), None)
+        needs_browser = (self._phase_dir_name == "0-offline-mvp" and unfinished is not None
+                         and unfinished["step"] >= 6)
 
         def invoke(command, *, timeout=30, prompt=None):
             try:
@@ -178,6 +183,8 @@ class StepExecutor:
             "pwd && git status --short && node --version && codex --version && "
             "npm ping --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000"
         )
+        if needs_browser:
+            shell_command += " && node scripts/check-browser.mjs"
         prompt = (
             "하네스 실행 전 환경 점검이다. 파일 수정·phase 실행·commit·push는 금지한다. "
             "보호된 .env·.env.*·*.env를 읽거나 자동 로드하지 마라. "
@@ -201,30 +208,49 @@ class StepExecutor:
                 shell_command in item.get("command", "") and item.get("exit_code") == 0
                 and all(value in item.get("aggregated_output", "")
                         for value in (self._root, node_version, codex_version))
+                and (not needs_browser or re.search(
+                    r"^HARNESS_BROWSER_OK [^\r\n]+$", item.get("aggregated_output", ""), re.MULTILINE))
                 for item in commands
             )
             failed = any(item.get("exit_code") != 0 for item in commands)
         except (json.JSONDecodeError, AttributeError, TypeError, KeyError):
             self._environment_error("자식 Codex 실행 증거를 해석하지 못했습니다.")
         if terminal.get("type") != "turn.completed" or not verified or failed:
-            self._environment_error("자식의 실제 명령 성공 증거가 없습니다. 텍스트 응답만으로 재개하지 않습니다.")
+            if needs_browser and any(
+                "MachPortRendezvousServer" in item.get("aggregated_output", "")
+                and "Permission denied" in item.get("aggregated_output", "") for item in commands
+            ):
+                self._environment_error(
+                    "Chromium의 macOS Mach IPC 등록이 거부됐습니다 (Permission denied 1100). "
+                    "일반 Terminal에서도 같은 workspace-write 브라우저 점검을 확인하세요. "
+                    "샌드박스·훅은 유지하며 step 6 차단을 해제하지 않습니다."
+                )
+            detail = "·Chromium" if needs_browser else ""
+            self._environment_error(f"자식의 실제 명령{detail} 성공 증거가 없습니다. 텍스트 응답만으로 재개하지 않습니다.")
         self._environment_verified = True
+        self._browser_verified = needs_browser
         print("  ✓ 모델 연결·네이티브 샌드박스·자식 workspace-write 실제 명령·npm 네트워크 통과")
+        if needs_browser:
+            print("  ✓ 같은 자식 workspace-write 샌드박스에서 실제 Chromium 실행·로컬 HTML 확인·종료 통과")
 
     def _recover_environment_failure(self):
-        """Only recover the known initial offline environment failure."""
+        """Recover only known offline environment failures after verified preflight."""
         if not getattr(self, "_environment_verified", False):
             self._environment_error("실제 실행 환경 검증 전에 복구할 수 없습니다.")
         index = self._read_json(self._index_file)
-        first = index.get("steps", [{}])[0]
+        first = next((step for step in index.get("steps", []) if step.get("status") != "completed"), {})
         reason = first.get("blocked_reason", "") + first.get("error_message", "")
-        if (self._phase_dir_name != "0-offline-mvp" or first.get("step") != 0
-                or first.get("status") not in ("blocked", "error")
-                or not any(marker in reason for marker in (
-                    "sandbox_apply", "workspace routing discovery failed", "ENOTFOUND registry.npmjs.org",
-                ))):
-            self._environment_error("이 옵션은 0-offline-mvp step 0의 알려진 환경 오류만 복구합니다.")
-        if any(s.get("status") in ("blocked", "error") for s in index["steps"][1:]):
+        initial_failure = first.get("step") == 0 and any(marker in reason for marker in (
+            "sandbox_apply", "workspace routing discovery failed", "ENOTFOUND registry.npmjs.org",
+        ))
+        browser_failure = (first.get("step") == 6 and first.get("name") == "ward-map"
+                           and "MachPortRendezvousServer" in reason and "Permission denied" in reason)
+        if (self._phase_dir_name != "0-offline-mvp" or first.get("status") not in ("blocked", "error")
+                or not (initial_failure or browser_failure)):
+            self._environment_error("이 옵션은 offline step 0의 알려진 환경 오류와 step 6의 Chromium 권한 오류만 복구합니다.")
+        if browser_failure and not getattr(self, "_browser_verified", False):
+            self._environment_error("같은 자식 workspace-write에서 실제 Chromium 성공을 확인한 뒤에만 복구할 수 있습니다.")
+        if any(s is not first and s.get("status") in ("blocked", "error") for s in index["steps"]):
             self._environment_error("다른 step의 차단·오류를 먼저 해결해야 합니다.")
         paths = [self._index_file, self._top_index_file]
         originals = {p: p.read_bytes() for p in paths}
@@ -250,7 +276,7 @@ class StepExecutor:
             for path, original in originals.items():
                 path.write_bytes(original)
             self._environment_error("복구 후 phase 검증이 실패해 기존 인덱스를 복원했습니다.")
-        print("  ✓ step 0 pending 복구·phase 검증 통과. 기존 하네스를 실행합니다.")
+        print(f"  ✓ step {first['step']} pending 복구·phase 검증 통과. 기존 하네스를 실행합니다.")
 
     def _check_codex_cli(self):
         if shutil.which("codex") is None:
@@ -669,7 +695,7 @@ def main():
     parser.add_argument("--push", action="store_true", help="Push branch after completion")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--preflight-only", action="store_true", help="실제 샌드박스·모델·자식 명령만 확인 (phase 실행 없음)")
-    checks.add_argument("--recover-environment", action="store_true", help="환경 검증 후 offline step 0 pending 복구·검증·실행")
+    checks.add_argument("--recover-environment", action="store_true", help="환경 검증 후 offline step 0/6의 알려진 환경 차단 복구·검증·실행")
     args = parser.parse_args()
 
     StepExecutor(args.phase_dir, auto_push=args.push).run(

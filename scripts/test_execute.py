@@ -809,3 +809,126 @@ class TestEnvironmentRecovery:
             with pytest.raises(SystemExit):
                 with executor._execution_lock():
                     pytest.fail("duplicate execution entered")
+
+
+@pytest.fixture
+def map_blocked_executor(executor, top_index):
+    executor._phase_dir_name = "0-offline-mvp"
+    data = json.loads(executor._index_file.read_text())
+    data["steps"] = [
+        {"step": number, "name": f"step-{number}", "status": "completed", "summary": "preserved"}
+        for number in range(6)
+    ] + [
+        {"step": 6, "name": "ward-map", "status": "blocked",
+         "blocked_reason": "Chromium bootstrap_check_in MachPortRendezvousServer Permission denied (1100), SIGTRAP",
+         "blocked_at": "2026-11-08T21:32:33+0900"},
+        {"step": 7, "name": "price-chart", "status": "pending"},
+    ]
+    executor._write_json(executor._index_file, data)
+    top = json.loads(top_index.read_text())
+    top["phases"][0].update(dir="0-offline-mvp", status="blocked")
+    executor._write_json(top_index, top)
+    return executor
+
+
+class TestMapBrowserPreflight:
+    def child_results(self, executor, *, browser_command=True, browser_output=True, exit_code=0):
+        command = ("pwd && git status --short && node --version && codex --version && "
+                   "npm ping --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000")
+        if browser_command:
+            command += " && node scripts/check-browser.mjs"
+        output = executor._root + "\nv26.13.0\ncodex-cli 0.167.0\n"
+        if browser_output:
+            output += "HARNESS_BROWSER_OK test-chromium\n"
+        items = [{"type": "item.completed", "item": {
+            "type": "command_execution", "command": command,
+            "exit_code": exit_code, "aggregated_output": output,
+        }}]
+        return TestEnvironmentPreflight().results(executor, child_items=items)
+
+    def test_browser_is_verified_inside_the_same_child_sandbox(self, map_blocked_executor):
+        executor = map_blocked_executor
+        with patch.object(ex.subprocess, "run", side_effect=self.child_results(executor)) as run:
+            executor._check_execution_environment()
+        assert "node scripts/check-browser.mjs" in run.call_args.kwargs["input"]
+        assert executor._environment_verified
+        assert executor._browser_verified
+
+    @pytest.mark.parametrize("browser_command,browser_output", [(False, True), (True, False)])
+    def test_success_text_alone_cannot_verify_browser(self, map_blocked_executor, browser_command, browser_output):
+        executor = map_blocked_executor
+        before = executor._index_file.read_bytes()
+        results = self.child_results(executor, browser_command=browser_command, browser_output=browser_output)
+        with patch.object(ex.subprocess, "run", side_effect=results):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+        assert executor._index_file.read_bytes() == before
+        assert not getattr(executor, "_browser_verified", False)
+
+    def test_failed_browser_command_cannot_verify_environment(self, map_blocked_executor):
+        executor = map_blocked_executor
+        with patch.object(ex.subprocess, "run", side_effect=self.child_results(executor, exit_code=1)):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+        assert not executor._environment_verified
+        assert not getattr(executor, "_browser_verified", False)
+
+    def test_reports_mach_permission_denial_without_resetting_state(self, map_blocked_executor, capsys):
+        executor = map_blocked_executor
+        results = self.child_results(executor, browser_output=False, exit_code=1)
+        events = [json.loads(line) for line in results[-1].stdout.splitlines()]
+        events[0]["item"]["aggregated_output"] += "bootstrap_check_in MachPortRendezvousServer Permission denied (1100)"
+        results[-1].stdout = "\n".join(map(json.dumps, events))
+        before = executor._index_file.read_bytes()
+        with patch.object(ex.subprocess, "run", side_effect=results):
+            with pytest.raises(SystemExit):
+                executor._check_execution_environment()
+        assert "Mach IPC" in capsys.readouterr().out
+        assert executor._index_file.read_bytes() == before
+
+
+class TestMapBrowserRecovery:
+    def test_resets_only_map_blocker_after_child_browser_success(self, map_blocked_executor):
+        executor = map_blocked_executor
+        executor._environment_verified = True
+        executor._browser_verified = True
+        before = json.loads(executor._index_file.read_text())
+        with patch.object(ex.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "ok", "")):
+            executor._recover_environment_failure()
+        after = json.loads(executor._index_file.read_text())
+        assert after["steps"][:6] == before["steps"][:6]
+        assert after["steps"][7:] == before["steps"][7:]
+        assert after["steps"][6]["status"] == "pending"
+        assert "blocked_reason" not in after["steps"][6]
+        assert "blocked_at" not in after["steps"][6]
+        assert json.loads(executor._top_index_file.read_text())["phases"][0]["status"] == "pending"
+
+    def test_normal_terminal_browser_success_is_insufficient(self, map_blocked_executor):
+        executor = map_blocked_executor
+        executor._environment_verified = True
+        before = executor._index_file.read_bytes()
+        with pytest.raises(SystemExit):
+            executor._recover_environment_failure()
+        assert executor._index_file.read_bytes() == before
+
+    @pytest.mark.parametrize("reason", ["MLIT API key required", "Chromium page rendering assertion failed"])
+    def test_does_not_clear_other_map_failures(self, map_blocked_executor, reason):
+        executor = map_blocked_executor
+        executor._environment_verified = executor._browser_verified = True
+        data = json.loads(executor._index_file.read_text())
+        data["steps"][6]["blocked_reason"] = reason
+        executor._write_json(executor._index_file, data)
+        before = executor._index_file.read_bytes()
+        with pytest.raises(SystemExit):
+            executor._recover_environment_failure()
+        assert executor._index_file.read_bytes() == before
+
+    def test_validation_failure_restores_both_indexes(self, map_blocked_executor):
+        executor = map_blocked_executor
+        executor._environment_verified = executor._browser_verified = True
+        paths = (executor._index_file, executor._top_index_file)
+        before = [path.read_bytes() for path in paths]
+        with patch.object(ex.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "invalid", "")):
+            with pytest.raises(SystemExit):
+                executor._recover_environment_failure()
+        assert [path.read_bytes() for path in paths] == before

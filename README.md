@@ -18,7 +18,7 @@ Node 26 이상 안정판·Next.js·shadcn/ui·MapLibre·Lightweight Charts·Supa
 ## 앱 셸 실행
 
 step 0에서 Next.js App Router·TypeScript strict·Tailwind와 공식 shadcn/ui Button을 초기화했습니다.
-현재 화면은 한국어 제목·고정 차콜 테마·헤더·자료 설명 링크만 제공합니다. 지도·차트·데이터는 후속 step 범위입니다.
+현재 `/`에서 23구 지도·구 선택창·구 요약·1/3/5년 차트·자료 설명을 제공합니다. 실제 DB가 연결되지 않으면 가격을 만들지 않고 오류 또는 빈 상태를 표시합니다.
 
 ```bash
 nvm use
@@ -26,8 +26,7 @@ npm ci --cache .runtime/npm-cache
 npm run dev
 ```
 
-`dev:demo`도 제공하지만 현재는 같은 셸만 표시합니다. 후속 합성 자료는 이 명시적 개발 경로에서만
-예시 고지를 붙여 표시합니다. build/start에서 demo 옵션을 거부하며 운영 빈/오류 결과의 대체물로 사용하지 않습니다.
+`npm run dev:demo`는 합성 자료를 예시 고지와 함께 표시합니다. build/start에서 demo 옵션을 거부하며 운영 빈/오류 결과의 대체물로 사용하지 않습니다.
 
 모든 Next 명령은 `scripts/run-next.ts`가 준비한 `.runtime/app`에서 실행합니다.
 저장소 루트는 열거하지 않고 `src/`, `public/`, `package.json`, `package-lock.json`, `tsconfig.json`,
@@ -45,12 +44,13 @@ npm run check
 npm run lint
 npm test
 npm run build
-npm run test:e2e -- --grep app-shell
+npm run test:e2e
 npm run start -- --hostname 127.0.0.1 --port 3000
 ```
 
 `test`는 비대화형 Node 실행기·수집기 테스트와 Vitest domain·컴포넌트 테스트입니다.
-E2E는 기존 서버를 재사용하지 않고 production build/start 후 Chromium에서 한국어·차콜 배경·키보드 링크·좁은 화면을 확인합니다.
+E2E는 기존 서버를 재사용하지 않고 production build/start 후 Chromium에서 앱 셸과 탐색 화면을 확인합니다.
+탐색 E2E는 합성 RPC 서버로 키보드·지도·터치, 모든 자료 상태, 결측 단절, 5초 제한, 지도·차트 실패, 외부 요청 0건을 검증합니다.
 이는 실제 API·DB·배포 검증이 아닙니다. npm 캐시와 Chromium은 쓰기가 허용된 `.runtime/` 안에 둡니다.
 
 2026-11-08 공식 [Node 배포 목록](https://nodejs.org/download/release/latest-v26.x/SHASUMS256.txt)과
@@ -289,6 +289,9 @@ Codex가 AC를 직접 실행하고 `index.json`의 해당 step 상태와 요약�
 실행기는 먼저 Node·Codex 버전, 네이티브 샌드박스의 `pwd`, 모델 연결 진단,
 프로젝트 런처의 workspace-write 자식에서 실제 명령 실행을 확인합니다.
 이 자식 명령에는 npm 공식 레지스트리의 DNS/HTTPS를 확인하는 `npm ping`도 포함합니다.
+`0-offline-mvp`의 첫 미완료 step이 6 이상이면 같은 자식 workspace-write 샌드박스에서
+`node scripts/check-browser.mjs`도 실행합니다. 실제 Chromium 실행·로컬 HTML 확인·종료가
+성공한 명령 출력의 `HARNESS_BROWSER_OK`를 확인해야 통과합니다.
 자식의 텍스트 성공 응답만으로 통과시키지 않고 JSONL의 명령·종료 코드·실제 출력을 확인합니다.
 검증 실패 시 step 재시도·상태 변경·Git 작업 전에 종료합니다.
 실행 중에는 `.harness-execute.lock`의 OS 잠금으로 새 실행기 간 중복 실행도 차단합니다.
@@ -301,10 +304,13 @@ Codex가 AC를 직접 실행하고 `index.json`의 해당 step 상태와 요약�
 python3 scripts/execute.py 0-offline-mvp --preflight-only
 ```
 
-아래 옵션은 **0-offline-mvp step 0의 알려진 네트워크/샌드박스 환경 오류만** 복구합니다.
+아래 옵션은 **0-offline-mvp step 0의 알려진 네트워크/샌드박스 환경 오류 또는
+step 6의 알려진 Chromium MachPort 권한 오류만** 복구합니다.
 현재 앱의 도구 셸에서 `sandbox_apply` 오류가 나면 사용자의 일반 Terminal에서 실행합니다.
-환경 검증 성공 후에만 step 0을 `pending`으로 복구하고 `validate_phase.py`를 실행한 뒤
+환경 검증 성공 후에만 해당 step을 `pending`으로 복구하고 `validate_phase.py`를 실행한 뒤
 기존 step 실행·AC·커밋 절차를 이어갑니다. 검증 실패 시 인덱스를 원래 내용으로 복원합니다.
+step 6 복구에는 같은 자식 샌드박스의 실제 Chromium 성공도 필요합니다. 일반 Terminal의
+샌드박스 밖에서 Chromium만 성공한 결과로는 차단을 해제하지 않습니다.
 다른 API 키·권한·사용자 결정 차단을 자동 해제하지 않으며 push나 다음 phase도 실행하지 않습니다.
 
 ```bash
@@ -392,6 +398,104 @@ step 0의 지정 AC는 Python 131·샘플 합성 15·격리 실행기 9·컴포�
 승인 정책·샌드박스·훅은 변경하지 않는다. step 0 완료 상태와 커밋은 다음 기존 하네스 실행에서 처리한다.
 
 진단 당시 하네스 로그는 `/private/tmp/trizon-offline-harness.log`, 진행 출력은 `/private/tmp/trizon-offline-harness-progress.log`에 있다. 임시 파일은 사라질 수 있으므로 이 기록과 `phases/0-offline-mvp/index.json`을 재개 기준으로 삼는다.
+
+### 지도 단계 실행 환경 점검 (2026-11-12)
+
+현재 중단 지점은 step 6 `ward-map`이다. 지도 구현·단위 테스트 19개·check/lint와
+지도 fixture 빌드는 통과했지만 실제 Chromium 시작 시
+`bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer ... Permission denied (1100)`와
+`SIGTRAP`으로 종료됐다. step 0~5는 완료됐고, step 6 산출물은 작업 트리에 보존돼 있다.
+
+이번 앱 실행 경로에서는 하네스·Next 없이 Chromium만 실행해도 같은 오류가 났고,
+`codex sandbox -- /bin/pwd`도 `sandbox_apply: Operation not permitted` / exit 71로 실패했다.
+승인된 비교 실행에서도 재현됐다. 사용자가 일반 Terminal에서 실행한 독립 Chromium 진단은
+`CHROMIUM_PROBE_OK` (158.0.8127.18)로 성공했다. 브라우저 설치는 동작하지만,
+일반 Terminal의 Codex workspace-write 안에서도 Chromium이 동작하는지는 별도 확인이 필요하다.
+이 두 결과만으로 시스템 전체 고장이나 특정 Codex 정책을 원인으로 단정하지 않는다.
+
+임시 진단 파일이 없어도 저장소의 점검 명령을 사용할 수 있다. 아래 명령은 환경 파일을
+읽지 않고, 외부 사이트·웹서버 없이 프로젝트의 Chromium으로 로컬 HTML만 확인한 뒤 종료한다.
+
+```bash
+cd /Users/padahkim/pdk/projects/trizon-estate
+nvm use 26.13.0
+npm run check:browser
+codex -c 'sandbox_mode="workspace-write"' -c sandbox_workspace_write.network_access=true sandbox -- node scripts/check-browser.mjs
+```
+
+앞 명령만 성공하면 재개 조건을 충족하지 않는다. 같은 자식 workspace-write에서의 성공까지
+확인하려면 일반 Terminal에서 다음 순서로 실행한다. preflight 실패 시 상태를 직접 바꾸지 않는다.
+
+```bash
+python3 scripts/execute.py 0-offline-mvp --preflight-only
+python3 scripts/execute.py 0-offline-mvp --recover-environment
+```
+
+복구 명령은 환경 검증을 다시 수행하고, 해당 Chromium 권한 사유만 pending으로 복구한 뒤
+기존 step 6부터 실행한다. 기존 완료 step과 부분 구현을 보존하며 커밋은 하네스가 담당한다.
+이 실행기 보완 자체가 macOS의 Mach IPC 권한 문제를 해결했다는 뜻은 아니다.
+
+보완 검증은 Python 테스트 141개·브라우저 점검 도구 합성 테스트 4개·check/lint·phase 검증이
+통과했다. 현재 앱에서 실행한 `--preflight-only`는 네이티브 샌드박스 적용 거부를 감지해
+exit 2로 종료했고, 두 phase 인덱스의 SHA-256이 그대로인 것을 확인했다.
+실제 지도 브라우저 검증·전체 제품 AC·실제 API/DB/배포 완료를 뜻하지 않는다.
+
+### 지도 단계 해결 기록 (2026-12-20)
+
+Codex 0.179.0의 workspace-write에서도 같은 Chromium Mach IPC 거부(1100)를 재현했습니다. 샌드박스나 훅을 끄지 않고,
+사용자 승인에 따라 step 6~10의 검증·상태 기록·커밋만 하네스 밖에서 수행했습니다.
+새 E2E로 선택창의 접근성 연결, 지도 높이·구 이름 겹침, 차트 캔버스 실패 안내의 결함을 찾아 수정했습니다.
+Python 141개·샘플 15개·Node 87개·Vitest 373개·E2E 11개와 check/lint/build가 통과했습니다.
+모두 합성 자료 검증이며 실제 API·DB·배포는 검증하지 않았습니다. 아래는 당시의 진단 기록입니다.
+
+### 지도 단계 재개 점검 (2026-11-16)
+
+Node `26.13.0`·Codex `0.169.0`에서 phase 검증은 통과했고, 기존 실행기의 OS 잠금은
+비어 있었다. 잠금 파일은 삭제하지 않았다. 기존 변경은 보존했으며 step 0~5는 완료,
+step 6은 blocked, step 7~10과 `1-live-data`는 pending을 유지했다.
+
+`--preflight-only`는 기본 실행과 승인된 부모 실행기 비교 모두 자식 workspace-write의
+Chromium Mach IPC 등록에서 실패했다(exit 2). 복구·phase 실행·커밋·push는 시작하지 않았다.
+모델 연결·기본 네이티브 `pwd` 성공만으로 브라우저 실행 가능을 판단하지 않았다.
+명시적인 workspace-write 최소 진단은 앱 도구 셸에서 `sandbox_apply: Operation not permitted`
+(exit 71), 승인된 비교 실행에서는 Chromium의 `Permission denied (1100)` (exit 1)이었다.
+`codex sandbox --log-denials`는 다음 거부를 확인했다.
+
+```text
+(chrome-headless-shell) mach-register org.chromium.Chromium.MachPortRendezvousServer.<pid>
+```
+
+두 preflight 사이와 최소 진단 뒤 phase 인덱스 해시·Git HEAD가 동일함을 확인했다.
+훅 정의·신뢰는 변경하지 않았으며 2026-11-13의 기존 신뢰 승인을 다시 요구하지 않았다.
+후속 사용자 Terminal 대조에서도 같은 Node·Codex 버전의 `--preflight-only`가 Chromium
+Mach IPC 등록 거부로 실패했다. 따라서 앱 도구 셸에만 생기는 중첩 실행 문제로 설명할 수 없다.
+`&&` 뒤의 복구 명령은 실행되지 않았다. 같은 환경에서 이 명령을 반복하지 않는다.
+
+공식 Codex 저장소에 [동일 오류 보고 #21292](https://github.com/openai/codex/issues/21292)가 있다.
+0.169.0의 [Seatbelt 기본 정책](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/sandboxing/src/seatbelt_base_policy.sbpl)은
+기본 거부 방식이며 Chromium Mach 등록 허용 규칙이 없다.
+[플랫폼 기본 정책](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/sandboxing/src/seatbelt_read_only_platform_defaults.sbpl)에서도
+해당 허용을 확인하지 못했다.
+[권한 프로필 정의](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/config/src/permissions_toml.rs)는
+파일시스템·네트워크 등을 제공하지만 추가 Mach 규칙 설정은 제공하지 않는다.
+[사용자 Seatbelt 규칙 지원 #24742](https://github.com/openai/codex/issues/24742)는 기능 제안이며
+현재 사용할 수 있는 설정으로 취급하지 않는다. 조회 당시 공식 최신 안정 릴리스도 0.169.0이었다.
+
+관측된 거부와 공식 정책 소스는 Codex의 macOS 샌드박스 정책 제한에 부합한다.
+현재 버전에서 샌드박스를 유지한 설정만으로 해결하는 경로는 확인하지 못했다.
+실행 환경을 바꾸려면 먼저 사용자와 방향을 정한다. 대안은 Linux 격리 환경에서 같은 하네스·
+훅·workspace-write·브라우저 점검을 검증하거나, macOS의 해당 정책을 지원하는 공식 수정을
+기다리는 것이다. 어느 대안도 성공을 미리 가정해 step 6 차단을 해제하지 않는다.
+
+아래 명령은 실행 환경 문제가 해결된 뒤의 조건부 재개용이다. 사전 점검 실패 시
+복구 명령은 실행되지 않는다.
+
+```bash
+cd /Users/padahkim/pdk/projects/trizon-estate
+nvm use 26.13.0
+python3 scripts/execute.py 0-offline-mvp --preflight-only && \
+  python3 scripts/execute.py 0-offline-mvp --recover-environment
+```
 
 ## 가드 훅
 
