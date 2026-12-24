@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { SCHEMA_VERSION, searchText, type PricePoint, type RentalFilters, type RentalItem, type RentalPage, type RentalResult, type Sort } from "../rental/contract";
+import { SCHEMA_VERSION, searchText, type CollectionProblem, type PricePoint, type RentalFilters, type RentalItem, type RentalPage, type RentalResult, type Sort } from "../rental/contract";
 
 const PAGE_SIZE = 50;
 
@@ -85,13 +85,15 @@ export function findRentals(filters: RentalFilters, page: number, environment: E
   let db: DatabaseSync | undefined;
   try {
     const opened = open(environment);
-    if (typeof opened === "string") return { state: opened };
+    if (opened === "empty") return { state: "empty", problem: null };
+    if (opened === "outdated") return { state: "outdated" };
     db = opened;
     // One read transaction, so a collection finishing in between cannot mix two days.
     db.exec("BEGIN");
     const runs = db.prepare("SELECT count(*) AS n, max(finished_at) AS at, max(id) AS id FROM runs WHERE status = 'complete'").get()!;
-    if (!runs.n) return { state: "empty" };
-    const last = db.prepare("SELECT status, reason, day_jst AS day FROM runs WHERE coalesce(reason, '') <> 'ALREADY_RAN' ORDER BY id DESC LIMIT 1").get()!;
+    const last = db.prepare("SELECT status, reason, day_jst AS day FROM runs WHERE coalesce(reason, '') <> 'ALREADY_RAN' ORDER BY id DESC LIMIT 1").get();
+    const problem = !last || last.status === "complete" ? null : { ...last } as unknown as CollectionProblem;
+    if (!runs.n) return { state: "empty", problem };
     const { sql, values } = where(filters);
     const count = db.prepare(`SELECT count(*) AS n, count(cut_kind) AS cuts, count(total) AS priced FROM current WHERE ${sql}`).get(...values)!;
     const priced = count.priced as number;
@@ -104,7 +106,7 @@ export function findRentals(filters: RentalFilters, page: number, environment: E
       .all(...values, PAGE_SIZE, (current - 1) * PAGE_SIZE) as Row[];
     return {
       state: "ready", collectedAt: runs.at as string, completeRuns: runs.n as number,
-      problem: last.status === "complete" ? null : { ...last } as unknown as RentalPage["problem"],
+      problem,
       matched, matchedCuts: count.cuts as number, medianPerM2: middle ? Math.round(middle.price as number) : null,
       page: current, pages, items: items.map(toItem),
     };

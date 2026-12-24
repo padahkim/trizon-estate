@@ -61,9 +61,9 @@ test("pages hold 50 rows and a page past the end shows the last one", () => {
 
 test("missing, never completed, old and broken databases become fixed states", () => {
   const state = () => findRentals(EMPTY_FILTERS, 1, environment);
-  expect(state()).toEqual({ state: "empty" });
+  expect(state()).toEqual({ state: "empty", problem: null });
   writeRentalDays(environment.TRIZON_RENTAL_DB, ["HTTP_403"]);
-  expect(state()).toEqual({ state: "empty" });
+  expect(state()).toEqual({ state: "empty", problem: { status: "halted", reason: "HTTP_403", day: "2026-12-20" } });
   writeFileSync(environment.TRIZON_RENTAL_DB, "");
   expect(state()).toEqual({ state: "outdated" });
   writeFileSync(environment.TRIZON_RENTAL_DB, "not a database, private detail".repeat(50));
@@ -81,7 +81,7 @@ test("only the local switch enables it, only for local same-origin requests", as
   expect([GET(request("")).status, history.GET(request(`/history?id=${rentalId(1)}`)).status]).toEqual([404, 404]);
   vi.stubEnv("TRIZON_RENTAL", "1");
   vi.stubEnv("TRIZON_RENTAL_DB", environment.TRIZON_RENTAL_DB);
-  expect(await GET(request("")).json()).toEqual({ state: "empty" });
+  expect(await GET(request("")).json()).toEqual({ state: "empty", problem: null });
   expect(GET(request("?sql=1")).status).toBe(400);
   writeRentalDays(environment.TRIZON_RENTAL_DB, [[rental(1)]]);
   expect((await GET(request("?maxTotal=160000")).json()).matched).toBe(1);

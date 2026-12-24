@@ -131,12 +131,14 @@ export interface RentalItem {
   initialCut: boolean;
 }
 
+export interface CollectionProblem { status: "incomplete" | "halted" | "running"; reason: string | null; day: string }
+
 export interface RentalPage {
   state: "ready";
   collectedAt: string;
   completeRuns: number;
   /** Set when the newest attempt did not finish normally. */
-  problem: { status: "incomplete" | "halted" | "running"; reason: string | null; day: string } | null;
+  problem: CollectionProblem | null;
   matched: number;
   matchedCuts: number;
   medianPerM2: number | null;
@@ -144,5 +146,5 @@ export interface RentalPage {
   pages: number;
   items: RentalItem[];
 }
-export type RentalResult = RentalPage | { state: "empty" } | { state: "outdated" } | { state: "unavailable" };
+export type RentalResult = RentalPage | { state: "empty"; problem: CollectionProblem | null } | { state: "outdated" } | { state: "unavailable" };
 export interface PricePoint { from: string; to: string; total: number | null }

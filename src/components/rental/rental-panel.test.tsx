@@ -73,8 +73,18 @@ test("shows the cut, and loads price history only when opened", async () => {
 });
 
 test("tells no data, first day, refusal and failure apart", async () => {
-  reply = { state: "empty" };
+  reply = { state: "empty", problem: { status: "halted", reason: "HTTP_403", day: "2026-12-23" } };
   await render();
+  expect(container.textContent).toContain("첫 수집이 막혔습니다");
+  expect(container.textContent).toContain("npm run rental:resume");
+  expect(container.textContent).not.toContain("npm run rental:collect");
+  reply = { state: "empty", problem: { status: "incomplete", reason: "NETWORK", day: "2026-12-23" } };
+  await type("역, 건물, 주소 검색", "x");
+  await settle();
+  expect(container.textContent).toContain("첫 수집을 끝내지 못했습니다");
+  reply = { state: "empty", problem: null };
+  await type("역, 건물, 주소 검색", "xy");
+  await settle();
   expect(container.textContent).toContain("npm run rental:collect");
   reply = { ...ready, completeRuns: 1, matched: 0, matchedCuts: 0, medianPerM2: null, pages: 1, items: [], problem: { status: "halted", reason: "HTTP_403", day: "2026-12-23" } };
   await type("역, 건물, 주소 검색", "a");

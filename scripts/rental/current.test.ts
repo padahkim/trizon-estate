@@ -125,3 +125,16 @@ test("version 2 data keeps its history and gains advertiser periods", (t) => {
   add([row("a", "17万円")]);
   assert.equal(read("SELECT count(*) AS n FROM events")[0].n, 2);
 });
+
+test("with an unknown deposit, the badge follows the cost that actually fell", (t) => {
+  const { add, read } = setup(t);
+  const badge = () => read("SELECT initial_cut FROM current")[0].initial_cut;
+  const costs = (keyMoney: string) => [row("a", "20万円", { deposit: parseYen("不明"), keyMoney: parseYen(keyMoney) })];
+  add(costs("10万円"));
+  add(costs("-"));
+  assert.equal(badge(), 1);
+  add(costs("-"));
+  assert.equal(badge(), 1);
+  add(costs("10万円"));
+  assert.equal(badge(), 0);
+});

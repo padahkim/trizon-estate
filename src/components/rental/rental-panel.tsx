@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { EMPTY_FILTERS, filtersToQuery, MY_FILTERS, parseQuery, SORT_LABELS, SORTS, type PricePoint, type RentalFilters, type RentalItem, type RentalPage, type RentalResult, type Sort } from "@/lib/rental/contract";
+import { EMPTY_FILTERS, filtersToQuery, MY_FILTERS, parseQuery, SORT_LABELS, SORTS, type CollectionProblem, type PricePoint, type RentalFilters, type RentalItem, type RentalPage, type RentalResult, type Sort } from "@/lib/rental/contract";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RentalFilterForm } from "./rental-filters";
@@ -106,6 +106,17 @@ function Listing({ item }: { item: RentalItem }) {
   );
 }
 
+function Empty({ problem }: { problem: CollectionProblem | null }) {
+  if (problem?.status === "halted") {
+    return <Message title="첫 수집이 막혔습니다">{day(problem.day)}에 SUUMO가 요청을 거부해 수집을 멈췄습니다 ({problem.reason}). 브라우저에서 SUUMO가 열리는지 확인한 뒤 <Command>npm run rental:resume -- --confirm</Command>으로 재개하세요.</Message>;
+  }
+  if (problem?.status === "incomplete") {
+    return <Message title="첫 수집을 끝내지 못했습니다">{day(problem.day)} 수집이 도중에 멈췄습니다 ({problem.reason}). 하루 한 번만 요청하므로 다음 날 다시 수집하세요.</Message>;
+  }
+  if (problem) return <Message title="첫 수집이 진행 중입니다">20분쯤 걸립니다. 터미널이 닫혀 있다면 수집이 도중에 끊긴 것입니다.</Message>;
+  return <Message title="아직 수집한 매물이 없습니다">맥 터미널에서 <Command>npm run rental:collect</Command>를 실행하세요. 20분쯤 걸립니다.</Message>;
+}
+
 function Problem({ data }: { data: RentalPage }) {
   if (!data.problem) return null;
   const { status, day: when } = data.problem;
@@ -155,7 +166,7 @@ export default function RentalPanel() {
       </div>
 
       {result === null ? <p role="status" className="py-6 text-base text-muted-foreground">매물을 불러오는 중</p>
-        : result.state === "empty" ? <Message title="아직 수집한 매물이 없습니다">맥 터미널에서 <Command>npm run rental:collect</Command>를 실행하세요. 20분쯤 걸립니다.</Message>
+        : result.state === "empty" ? <Empty problem={result.problem} />
         : result.state === "outdated" ? <Message title="자료 형식을 갱신해야 합니다">맥 터미널에서 <Command>npm run rental:report</Command>를 한 번 실행한 뒤 새로고침하세요.</Message>
         : result.state === "unavailable" ? (
           <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl border border-destructive px-5 py-6">

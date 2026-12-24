@@ -39,6 +39,15 @@ export function rebuildCurrent(db: DatabaseSync, runId: number): void {
   // An ID can be reused for another room; an older cut says nothing about the new one.
   const sameRoom = (row: RentalRow, event: Event) => since.all(row.id, event.run)
     .every((seen) => identityKey(JSON.parse(seen.row_json as string)) === identityKey(row));
+  const seenAt = db.prepare("SELECT row_json FROM observations WHERE listing_id = ? AND run_id <= ? ORDER BY run_id DESC LIMIT 2");
+  // Without a combined total, follow the deposit or key money that fell. An event always starts a new observation.
+  const stillLower = (row: RentalRow, event: Event) => {
+    const [after, before] = seenAt.all(row.id, event.run).map((seen) => JSON.parse(seen.row_json as string) as RentalRow);
+    return (["deposit", "keyMoney"] as const).some((cost) => {
+      const was = before?.[cost].yen ?? null, fell = after[cost].yen, now = row[cost].yen;
+      return was !== null && fell !== null && now !== null && fell < was && now <= fell;
+    });
+  };
   const rows = db.prepare(`SELECT row_json, day_jst FROM observations JOIN listings ON listings.id = listing_id
     JOIN runs ON runs.id = first_seen_run WHERE to_run = ?`).all(runId);
   db.exec("DELETE FROM current");
@@ -49,7 +58,7 @@ export function rebuildCurrent(db: DatabaseSync, runId: number): void {
     const access = row.access.map((item) => normalizeText(item.raw)).filter(Boolean).join(" · ");
     // A price that went back up is no longer a cut.
     const active = (event: Event | undefined, now: number | null) =>
-      event && (event.after === null || (now !== null && now <= event.after)) && sameRoom(row, event) ? event : null;
+      event && (event.after === null ? stillLower(row, event) : now !== null && now <= event.after) && sameRoom(row, event) ? event : null;
     const cut = total === null ? null : active(prices.get(row.id), total);
     const initial = active(initialCosts.get(row.id), monthlyTotal(row.deposit, row.keyMoney));
     insert.run(row.id, row.building, row.address, access, searchText(`${row.building} ${row.address} ${access}`),
