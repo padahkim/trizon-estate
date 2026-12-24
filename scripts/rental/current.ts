@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { kindOf, layoutGroup, searchText } from "../../src/lib/rental/contract.ts";
 import { nearestWalkMinutes } from "./conditions.ts";
+import { identityKey } from "./judge.ts";
 import type { RentalRow } from "./types.ts";
 import { monthlyTotal, normalizeText } from "./values.ts";
 
@@ -29,12 +30,15 @@ export function ageYears(raw: string): number | null {
 }
 
 export function rebuildCurrent(db: DatabaseSync, runId: number): void {
-  const events = new Map<string, { kind: string; before: number; after: number; day: string }>();
-  for (const e of db.prepare(`SELECT listing_id, kind, before_yen, after_yen, day_jst FROM events JOIN runs ON runs.id = run_id
-      WHERE kind <> 'initial-cost' ORDER BY events.id`).all()) {
-    events.set(e.listing_id as string, { kind: e.kind as string, before: e.before_yen as number, after: e.after_yen as number, day: e.day_jst as string });
-  }
-  const initial = new Set(db.prepare("SELECT DISTINCT listing_id FROM events WHERE kind = 'initial-cost'").all().map((e) => e.listing_id));
+  interface Event { run: number; kind: string; before: number | null; after: number | null; day: string }
+  const latest = (condition: string) => new Map<string, Event>(db.prepare(`SELECT listing_id, run_id, kind, before_yen, after_yen, day_jst
+      FROM events JOIN runs ON runs.id = run_id WHERE ${condition} ORDER BY events.id`).all().map((e) => [e.listing_id as string,
+    { run: e.run_id as number, kind: e.kind as string, before: e.before_yen as number | null, after: e.after_yen as number | null, day: e.day_jst as string }]));
+  const prices = latest("kind <> 'initial-cost'"), initialCosts = latest("kind = 'initial-cost'");
+  const since = db.prepare("SELECT row_json FROM observations WHERE listing_id = ? AND to_run >= ?");
+  // An ID can be reused for another room; an older cut says nothing about the new one.
+  const sameRoom = (row: RentalRow, event: Event) => since.all(row.id, event.run)
+    .every((seen) => identityKey(JSON.parse(seen.row_json as string)) === identityKey(row));
   const rows = db.prepare(`SELECT row_json, day_jst FROM observations JOIN listings ON listings.id = listing_id
     JOIN runs ON runs.id = first_seen_run WHERE to_run = ?`).all(runId);
   db.exec("DELETE FROM current");
@@ -43,14 +47,16 @@ export function rebuildCurrent(db: DatabaseSync, runId: number): void {
     const row = JSON.parse(row_json as string) as RentalRow;
     const total = monthlyTotal(row.rent, row.fee);
     const access = row.access.map((item) => normalizeText(item.raw)).filter(Boolean).join(" · ");
-    const event = events.get(row.id);
     // A price that went back up is no longer a cut.
-    const cut = event && total !== null && total <= event.after ? event : null;
+    const active = (event: Event | undefined, now: number | null) =>
+      event && (event.after === null || (now !== null && now <= event.after)) && sameRoom(row, event) ? event : null;
+    const cut = total === null ? null : active(prices.get(row.id), total);
+    const initial = active(initialCosts.get(row.id), monthlyTotal(row.deposit, row.keyMoney));
     insert.run(row.id, row.building, row.address, access, searchText(`${row.building} ${row.address} ${access}`),
       kindOf(row.kind), row.floor, floorNumber(row.floor), row.layout, layoutGroup(row.layout),
       row.areaM2, ageYears(row.ageRaw), nearestWalkMinutes(row),
       total, row.rent.yen, row.fee.yen, row.deposit.yen, row.keyMoney.yen,
       row.detailUrl, day_jst, cut?.kind ?? null, cut?.before ?? null, cut?.day ?? null,
-      cut ? (cut.before - total!) / cut.before * 100 : null, initial.has(row.id) ? 1 : 0);
+      cut ? (cut.before! - total!) / cut.before! * 100 : null, initial ? 1 : 0);
   }
 }

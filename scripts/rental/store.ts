@@ -85,6 +85,15 @@ const schema = `
   ) STRICT;
 `;
 
+// Advertisers change far more often than the room, so they have their own periods over the same runs.
+const advertiserSchema = `CREATE TABLE advertisers (
+    listing_id TEXT NOT NULL REFERENCES listings(id),
+    run_id INTEGER NOT NULL REFERENCES runs(id),
+    to_run INTEGER NOT NULL REFERENCES runs(id),
+    source_ids TEXT NOT NULL CHECK (json_valid(source_ids)),
+    PRIMARY KEY (listing_id, run_id)
+  ) STRICT;`;
+
 const observationSchema = `
   CREATE TABLE observations (
     listing_id TEXT NOT NULL REFERENCES listings(id),
@@ -94,6 +103,7 @@ const observationSchema = `
     total INTEGER,
     PRIMARY KEY (listing_id, run_id)
   ) STRICT;
+  ${advertiserSchema}
   CREATE TABLE events (
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL CHECK (kind IN ('confirmed', 'relisted', 'initial-cost')),
@@ -178,6 +188,24 @@ function sameTerms(a: string, b: string): boolean {
   return a === b || terms(a) === terms(b);
 }
 
+const advertisers = (row: Pick<RentalRow, "sourceIds">) => JSON.stringify([...row.sourceIds].sort());
+
+/** Version 2 kept only the newest advertisers of each observation, so that is all it can carry over. */
+function migrateFromV2(db: DatabaseSync): void {
+  db.exec(advertiserSchema);
+  const insert = db.prepare("INSERT INTO advertisers VALUES (?, ?, ?, ?)");
+  for (const row of db.prepare("SELECT listing_id, run_id, to_run, row_json FROM observations").all()) {
+    insert.run(row.listing_id, row.run_id, row.to_run, advertisers(JSON.parse(row.row_json as string)));
+  }
+  finishMigration(db);
+}
+
+function finishMigration(db: DatabaseSync): void {
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  const last = db.prepare("SELECT max(id) AS id FROM runs WHERE status = 'complete'").get()?.id as number | null;
+  if (last !== null) rebuildCurrent(db, last);
+}
+
 /** Version 1 kept one full copy per run. Merge copies that did not change. */
 function migrateFromV1(db: DatabaseSync): void {
   const rows = db.prepare("SELECT listing_id, run_id, row_json, total FROM observations ORDER BY listing_id, run_id").all();
@@ -199,10 +227,21 @@ function migrateFromV1(db: DatabaseSync): void {
     }
   }
   flush();
+  const insertAds = db.prepare("INSERT INTO advertisers VALUES (?, ?, ?, ?)");
+  let ads: { id: string; from: number; to: number; ids: string } | null = null;
+  const flushAds = () => { if (ads) insertAds.run(ads.id, ads.from, ads.to, ads.ids); };
+  for (const row of rows) {
+    const id = row.listing_id as string, run = row.run_id as number, ids = advertisers(JSON.parse(row.row_json as string));
+    if (ads && ads.id === id && ads.to === before.get(run) && ads.ids === ids) ads.to = run;
+    else {
+      flushAds();
+      ads = { id, from: run, to: run, ids };
+    }
+  }
+  flushAds();
   const addEvent = db.prepare(`INSERT INTO events(kind, run_id, listing_id, previous_listing_id, before_yen, after_yen, detail) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   for (const e of events) addEvent.run(e.kind, e.run_id, e.listing_id, e.previous_listing_id, e.before_yen, e.after_yen, e.detail);
-  const last = complete.at(-1);
-  if (last !== undefined) rebuildCurrent(db, last);
+  finishMigration(db);
 }
 
 export class RentalStore {
@@ -240,11 +279,15 @@ export class RentalStore {
   }
 
   loadHistory(): ListingHistory[] {
-    const records = this.#db.prepare(`SELECT listings.id, first_seen_run, last_seen_run, missed_runs, run_id, to_run, row_json, total
-      FROM listings JOIN observations ON observations.listing_id = listings.id ORDER BY listings.id, run_id`).all();
+    // Split each observation where its advertisers changed; both tables cover exactly the same runs.
+    const records = this.#db.prepare(`SELECT listings.id, first_seen_run, last_seen_run, missed_runs, max(o.run_id, a.run_id) AS run_id,
+      min(o.to_run, a.to_run) AS to_run, row_json, source_ids, total
+      FROM listings JOIN observations o ON o.listing_id = listings.id
+      JOIN advertisers a ON a.listing_id = o.listing_id AND a.run_id <= o.to_run AND o.run_id <= a.to_run
+      ORDER BY listings.id, 5`).all();
     const histories = new Map<string, ListingHistory>();
     for (const record of records) {
-      const row = JSON.parse(record.row_json as string) as RentalRow;
+      const row = { ...JSON.parse(record.row_json as string) as RentalRow, sourceIds: JSON.parse(record.source_ids as string) as string[] };
       const { id, ...fields } = row;
       let history = histories.get(id);
       if (!history) {
@@ -268,8 +311,15 @@ export class RentalStore {
       const latest = this.#db.prepare("SELECT run_id, row_json FROM observations WHERE listing_id = ? AND to_run = ?");
       const extend = this.#db.prepare("UPDATE observations SET to_run = ?, row_json = ? WHERE listing_id = ? AND run_id = ?");
       const observe = this.#db.prepare("INSERT INTO observations(listing_id, run_id, to_run, row_json, total) VALUES (?, ?, ?, ?, ?)");
+      const latestAds = this.#db.prepare("SELECT run_id, source_ids FROM advertisers WHERE listing_id = ? AND to_run = ?");
+      const extendAds = this.#db.prepare("UPDATE advertisers SET to_run = ? WHERE listing_id = ? AND run_id = ?");
+      const observeAds = this.#db.prepare("INSERT INTO advertisers VALUES (?, ?, ?, ?)");
       for (const row of rows) {
         upsert.run(row.id, runId, runId);
+        const ids = advertisers(row);
+        const ads = previous === null ? undefined : latestAds.get(row.id, previous);
+        if (ads?.source_ids === ids) extendAds.run(runId, row.id, ads.run_id);
+        else observeAds.run(row.id, runId, runId, ids);
         const snapshot = rowSnapshot(row);
         const last = previous === null ? undefined : latest.get(row.id, previous);
         if (last && sameTerms(last.row_json as string, snapshot)) extend.run(runId, snapshot, row.id, last.run_id);
@@ -325,6 +375,8 @@ export function openStore(path: string, options?: { readOnly?: boolean }): Renta
       transaction(db, () => db.exec(schema + observationSchema));
     } else if (version === 1 && !readOnly) {
       transaction(db, () => migrateFromV1(db));
+    } else if (version === 2 && !readOnly) {
+      transaction(db, () => migrateFromV2(db));
     } else if (version !== SCHEMA_VERSION) {
       throw new Error("Unsupported database schema version");
     }

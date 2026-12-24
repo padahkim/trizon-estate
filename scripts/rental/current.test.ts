@@ -89,3 +89,39 @@ test("version 1 data is merged without losing cuts", (t) => {
   add([row("a", "17万円")]);
   assert.equal(read("SELECT count(*) AS n FROM events")[0].n, 2);
 });
+
+test("a cut does not follow an ID that now describes another room", (t) => {
+  const { add, read } = setup(t);
+  const cut = () => read("SELECT cut_kind, initial_cut FROM current")[0];
+  add([row("a", "20万円", { deposit: parseYen("20万円") })]);
+  add([row("a", "18万円")]);
+  assert.deepEqual(cut(), { cut_kind: "confirmed", initial_cut: 1 });
+  add([row("a", "17万円", { building: "다른맨션" })]);
+  assert.deepEqual(cut(), { cut_kind: null, initial_cut: 0 });
+  add([row("a", "17万円")]);
+  assert.deepEqual(cut(), { cut_kind: null, initial_cut: 0 });
+  add([row("a", "16万円")]);
+  assert.deepEqual(cut(), { cut_kind: "confirmed", initial_cut: 0 });
+});
+
+test("an initial-cost badge ends when the cost goes back up", (t) => {
+  const { add, read } = setup(t);
+  add([row("a", "20万円", { deposit: parseYen("20万円") })]);
+  add([row("a", "20万円")]);
+  add([row("a", "20万円", { deposit: parseYen("20万円") })]);
+  assert.equal(read("SELECT initial_cut FROM current")[0].initial_cut, 0);
+});
+
+test("version 2 data keeps its history and gains advertiser periods", (t) => {
+  const { path, add, read } = setup(t);
+  add([row("a", "20万円")]);
+  add([row("a", "18万円")]);
+  const db = new DatabaseSync(path);
+  db.exec("DROP TABLE advertisers; PRAGMA user_version = 2");
+  db.close();
+  openStore(path).close();
+  assert.deepEqual(read("SELECT run_id, to_run, source_ids FROM advertisers"), [{ run_id: 1, to_run: 1, source_ids: '["1"]' }, { run_id: 2, to_run: 2, source_ids: '["1"]' }]);
+  assert.equal(read("SELECT cut_before FROM current")[0].cut_before, 200000);
+  add([row("a", "17万円")]);
+  assert.equal(read("SELECT count(*) AS n FROM events")[0].n, 2);
+});

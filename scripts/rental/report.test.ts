@@ -82,3 +82,12 @@ test("does not print control characters from already stored text", (t) => {
   assert.match(text, /맨션/);
   assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
 });
+
+test("advertiser IDs are compared as seen in each run, even when nothing else changed", (t) => {
+  const { store, add } = setup(t);
+  add([row("a", "1階", { sourceIds: ["111111111111"] })]);
+  add([row("a", "1階", { sourceIds: ["222222222222"] })]);
+  add([row("a", "1階", { sourceIds: ["222222222222", "333333333333"] })]);
+  assert.deepEqual(buildReport(store).retention.map((pair) => [pair.sameId, pair.sharedSource]), [[1, 0], [1, 1]]);
+  assert.deepEqual(store.loadHistory()[0].observations.map((seen) => [seen.runId, seen.toRun, seen.sourceIds.length]), [[1, 1, 1], [2, 2, 1], [3, 3, 2]]);
+});

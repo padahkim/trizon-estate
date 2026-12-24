@@ -121,10 +121,15 @@ export function priceHistory(id: string, environment: Environment = process.env)
     if (typeof opened === "string") return null;
     db = opened;
     const points: PricePoint[] = [];
-    for (const row of db.prepare(`SELECT a.day_jst AS "from", b.day_jst AS "to", total FROM observations
+    let lastRun: SQLInputValue = null;
+    for (const row of db.prepare(`SELECT a.day_jst AS "from", b.day_jst AS "to", total, to_run,
+        (SELECT max(id) FROM runs WHERE status = 'complete' AND id < run_id) AS previous FROM observations
         JOIN runs a ON a.id = run_id JOIN runs b ON b.id = to_run WHERE listing_id = ? ORDER BY run_id`).all(id)) {
       const last = points.at(-1);
-      if (last && last.total === row.total) last.to = row.to as string;
+      // Equal prices join only when no complete collection in between missed the listing.
+      const joined = last && last.total === row.total && row.previous === lastRun;
+      lastRun = row.to_run;
+      if (joined) last.to = row.to as string;
       else points.push({ from: row.from as string, to: row.to as string, total: row.total as number | null });
     }
     return points;

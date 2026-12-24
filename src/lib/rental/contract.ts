@@ -1,5 +1,5 @@
 /** Shared by the local collector and the local-only screen. No I/O here. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const LAYOUT_GROUPS = ["1R", "1K", "1DK", "1LDK", "2K", "2LDK", "3+"] as const;
 export type LayoutGroup = (typeof LAYOUT_GROUPS)[number];

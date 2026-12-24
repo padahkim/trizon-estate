@@ -87,3 +87,11 @@ test("only the local switch enables it, only for local same-origin requests", as
   expect((await GET(request("?maxTotal=160000")).json()).matched).toBe(1);
   expect(await history.GET(request(`/history?id=${rentalId(1)}`)).json()).toHaveLength(1);
 });
+
+test("history keeps a gap when a listing was absent, but not when only a collection failed", () => {
+  const seen = [rental(1), rental(2)], gone = [rental(2)];
+  writeRentalDays(environment.TRIZON_RENTAL_DB, [seen, gone, seen, "HTTP_403", seen]);
+  expect(priceHistory(rentalId(1), environment)).toEqual([
+    { from: "2026-12-20", to: "2026-12-20", total: 160000 }, { from: "2026-12-22", to: "2026-12-24", total: 160000 },
+  ]);
+});
