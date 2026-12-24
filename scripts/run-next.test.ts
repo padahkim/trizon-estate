@@ -159,3 +159,20 @@ async function assertEventually(assertion: () => Promise<void>) {
     }
   }
 }
+
+test("rental mode exists only for local runs and never inherits its settings", async (t) => {
+  const { root } = await fixture(t);
+  await writeFile(join(root, "node_modules/next/dist/bin/next"), `require("node:fs").writeFileSync("seen.json", JSON.stringify({ args: process.argv.slice(2), on: process.env.TRIZON_RENTAL, db: process.env.TRIZON_RENTAL_DB }))`);
+  process.env.TRIZON_RENTAL = "1";
+  process.env.TRIZON_RENTAL_DB = "/inherited";
+  t.after(async () => { delete process.env.TRIZON_RENTAL; delete process.env.TRIZON_RENTAL_DB; });
+  const seen = async () => JSON.parse(await readFile(join(root, ".runtime/app/seen.json"), "utf8"));
+  assert.equal(await runNext("start", [], { root }), 0);
+  assert.deepEqual(await seen(), { args: ["start"] });
+  assert.equal(await runNext("dev", ["--port", "3100"], { root, rental: true, rentalDb: "/tmp/x.sqlite" }), 0);
+  assert.deepEqual(await seen(), { args: ["dev", "--port", "3100", "--hostname", "127.0.0.1"], on: "1", db: "/tmp/x.sqlite" });
+  await assert.rejects(runNext("build", [], { root, rental: true }));
+  await assert.rejects(runNext("dev", ["-H", "0.0.0.0"], { root, rental: true }));
+  await assert.rejects(runNext("dev", [], { root, rental: true, rentalDb: "relative" }));
+  await assert.rejects(runNext("dev", [], { root, rentalDb: "/tmp/x.sqlite" }));
+});

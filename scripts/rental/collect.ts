@@ -1,4 +1,3 @@
-import { inCollectionScope } from "./conditions.ts";
 import { HaltError, IncompleteError } from "./fetch.ts";
 import type { PoliteClient } from "./fetch.ts";
 import { judgeCuts } from "./judge.ts";
@@ -6,9 +5,9 @@ import { ListPageError, parseListPage } from "./list-parser.ts";
 import type { ListPage } from "./list-parser.ts";
 import type { CutKind, RentalStore } from "./store.ts";
 import type { RentalRow } from "./types.ts";
-import { monthlyTotal } from "./values.ts";
 
-const MAX_PAGES = 120;
+// 96 pages on 2026-12-24.
+const MAX_PAGES = 200;
 
 export interface CollectResult {
   outcome: "complete" | "incomplete" | "halted" | "already-halted" | "already-ran";
@@ -18,8 +17,6 @@ export interface CollectResult {
   rows: number;
   duplicates: number;
   stored: number;
-  /** Rows the search should have excluded; a non-zero count means a filter may not apply as expected. */
-  outsideSearch: number;
   events: Record<CutKind, number>;
 }
 
@@ -32,14 +29,11 @@ function readPage(html: string): ListPage {
   }
 }
 
-function outsideSearch(row: RentalRow): boolean {
-  const total = monthlyTotal(row.rent, row.fee);
-  return row.kind !== "賃貸マンション" || row.areaM2 < 30 || (total !== null && total > 210_000);
-}
+interface CollectOptions { store: RentalStore; client: PoliteClient; now: () => Date; onPage?: (page: number, lastPage: number) => void }
 
-export async function collect({ store, client, now }: { store: RentalStore; client: PoliteClient; now: () => Date }): Promise<CollectResult> {
+export async function collect({ store, client, now, onPage }: CollectOptions): Promise<CollectResult> {
   const result: CollectResult = { outcome: "complete", reason: null, pages: 0, lastPage: null, rows: 0, duplicates: 0, stored: 0,
-    outsideSearch: 0, events: { confirmed: 0, relisted: 0, "initial-cost": 0 } };
+    events: { confirmed: 0, relisted: 0, "initial-cost": 0 } };
   // The caller holds the process lock, so a running record can only be a crashed run.
   for (const run of store.listRuns()) {
     if (run.status === "running") store.failRun(run.id, "incomplete", "INTERRUPTED", { ...run, finishedAt: now() });
@@ -76,13 +70,11 @@ export async function collect({ store, client, now }: { store: RentalStore; clie
         rows.set(row.id, row);
       }
       result.rows = rows.size;
+      onPage?.(page, list.lastPage);
     }
 
     const history = store.loadHistory();
-    const known = new Set(history.map((entry) => entry.row.id));
-    // Known listings stay observed after leaving the range, so they are not mistaken for disappeared ads.
-    const stored = [...rows.values()].filter((row) => known.has(row.id) || inCollectionScope(row) !== "out");
-    result.outsideSearch = [...rows.values()].filter(outsideSearch).length;
+    const stored = [...rows.values()];
     store.commitRun(runId, stored, judgeCuts({ runId, history, rows: stored }), counts());
     result.stored = stored.length;
     for (const event of store.listEvents()) if (event.runId === runId) result.events[event.kind] += 1;

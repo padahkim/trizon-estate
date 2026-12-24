@@ -543,10 +543,11 @@ Python 테스트는 실제 모델을 호출하지 않습니다. CLI 호출·이�
 
 ## 개인용 임대 수집기
 
-신주쿠구 임대 목록을 이 컴퓨터에만 저장하는 개인용 도구다. 공개 웹사이트·Supabase·Vercel과 연결되지 않으며 화면은 아직 없다.
+신주쿠구 임대 목록 전체를 이 컴퓨터에만 저장하고, 원하는 조건으로 찾는 개인용 도구다. 공개 웹사이트·Supabase·Vercel과 연결되지 않는다.
 
 ```bash
-npm run rental:collect               # 하루 1회 수집. 요청 간격 10초 이상
+npm run rental:collect               # 하루 1회 신주쿠구 전체 수집. 요청 간격 10초 이상, 약 20분
+npm run rental:app                   # http://127.0.0.1:3100 에서 조건 필터 화면. 이 컴퓨터에서만 열림
 npm run rental:report -- --details   # 관측 결과와 최근 인하. 요청 없음
 npm run rental:resume -- --confirm   # 중단 이유를 확인한 뒤에만 사용
 ```

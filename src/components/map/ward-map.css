@@ -10,6 +10,7 @@
 .ward-map-viewport { position: relative; height: clamp(480px, 64vh, 680px); }
 .ward-map-canvas { position: absolute; inset: 0; }
 .ward-map-controls { position: absolute; bottom: 24px; left: 24px; display: flex; gap: 8px; }
+.ward-map-toolbar { position: absolute; top: 16px; right: 16px; z-index: 2; }
 .ward-map-error { display: grid; place-content: center; height: 100%; margin: 0; padding: 24px; text-align: center; }
 .ward-map-label {
   display: flex;

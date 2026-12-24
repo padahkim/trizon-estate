@@ -146,7 +146,7 @@ test("private file creation, reopening, read-only mode and halt persistence", (t
   const writer = openStore(path);
   try { writer.clearHalt(next); assert.equal(writer.getHalt(), null); } finally { writer.close(); }
   const raw = new DatabaseSync(path, { readOnly: true });
-  try { assert.equal(raw.prepare("PRAGMA user_version").get()?.user_version, 1); } finally { raw.close(); }
+  try { assert.equal(raw.prepare("PRAGMA user_version").get()?.user_version, 2); } finally { raw.close(); }
 });
 
 test("rejects relative and repository paths, including through symlink ancestors", (t) => {

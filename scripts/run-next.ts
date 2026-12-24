@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { lstat, mkdir, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 type Mode = "dev" | "build" | "start";
@@ -121,10 +121,16 @@ function validateArgs(mode: Mode, args: string[]) {
   }
 }
 
-export async function runNext(mode: Mode, args: string[], options: { root?: string; demo?: boolean } = {}): Promise<number> {
+export async function runNext(mode: Mode, args: string[], options: { root?: string; demo?: boolean; rental?: boolean; rentalDb?: string } = {}): Promise<number> {
   if (!["dev", "build", "start"].includes(mode)) throw new Error("Unsupported Next mode.");
   if (options.demo && mode !== "dev") throw new Error("Demo is development-only.");
   validateArgs(mode, args);
+  if (options.rental) {
+    if (mode === "build") throw new Error("Rental is a run-time option.");
+    if (args.some((arg) => arg === "--hostname" || arg === "-H")) throw new Error("Rental always listens on this computer only.");
+    if (options.rentalDb !== undefined && !isAbsolute(options.rentalDb)) throw new Error("Rental database path must be absolute.");
+    args = [...args, "--hostname", "127.0.0.1"];
+  } else if (options.rentalDb !== undefined) throw new Error("Rental database needs rental mode.");
   const root = resolve(options.root ?? fileURLToPath(new URL("..", import.meta.url)));
   const target = join(root, ".runtime/app");
   await prepareRuntime(root, target);
@@ -134,6 +140,10 @@ export async function runNext(mode: Mode, args: string[], options: { root?: stri
   delete env.TRIZON_DEMO;
   for (const name of Object.keys(env)) if (name.startsWith("NEXT_PUBLIC_")) delete env[name];
   if (options.demo) env.TRIZON_DEMO = "1";
+  delete env.TRIZON_RENTAL;
+  delete env.TRIZON_RENTAL_DB;
+  if (options.rental) env.TRIZON_RENTAL = "1";
+  if (options.rentalDb) env.TRIZON_RENTAL_DB = options.rentalDb;
   const child = spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), mode, ...args], { cwd: target, env, stdio: "inherit" });
   const stopWatching = mode === "dev" ? watchRuntime(root, target, () => child.kill("SIGTERM")) : () => {};
   const terminate = (signal: NodeJS.Signals) => { stopWatching(); child.kill(signal); };
@@ -155,8 +165,10 @@ export async function runNext(mode: Mode, args: string[], options: { root?: stri
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [mode, ...args] = process.argv.slice(2);
-  const demo = args.includes("--demo");
-  runNext(mode as Mode, args.filter((arg) => arg !== "--demo"), { demo })
+  const demo = args.includes("--demo"), rental = args.includes("--rental");
+  const dbAt = args.indexOf("--rental-db");
+  const rentalDb = dbAt < 0 ? undefined : args.splice(dbAt, 2)[1] ?? "";
+  runNext(mode as Mode, args.filter((arg) => arg !== "--demo" && arg !== "--rental"), { demo, rental, rentalDb })
     .then((code) => { process.exitCode = code; })
     .catch(() => { console.error("Next 실행 실패: 격리 runtime과 허용된 명령 인자를 확인하세요."); process.exitCode = 1; });
 }

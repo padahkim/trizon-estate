@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import type { MarketResult, WardCode } from "@/types/market";
 import type { RangeYears } from "@/lib/domain/chart-segments";
@@ -11,21 +11,29 @@ import { WardMap } from "@/components/map/ward-map";
 import { WardPanel } from "./ward-panel";
 import { SourceNotes } from "./source-notes";
 import { WardSelect } from "./ward-select";
+import { cn } from "@/lib/utils";
+
+const RentalPanel = lazy(() => import("@/components/rental/rental-panel"));
+const RENTAL_WARD: WardCode = "13104";
 
 const DEMO_NOTICE = "개발용 예시 자료 · 실제 거래 통계가 아닙니다";
 
 export interface MarketExplorerProps {
   result: MarketResult;
   isDemo: boolean;
+  /** Local-only switch, decided on the server. */
+  rentalEnabled?: boolean;
 }
 
-export function MarketExplorer({ result, isDemo }: MarketExplorerProps) {
+export function MarketExplorer({ result, isDemo, rentalEnabled = false }: MarketExplorerProps) {
   const [selectedWardCode, setSelectedWardCode] = useState<WardCode | null>(null);
   const [rangeYears, setRangeYears] = useState<RangeYears>(5);
   const [resetToken, setResetToken] = useState(0);
   const [announcement, setAnnouncement] = useState("");
 
   const marketData = result.marketData;
+  // Without sale data the local tool opens on rentals.
+  const [rental, setRental] = useState(rentalEnabled && marketData === null);
   const selectedWard =
     marketData && selectedWardCode
       ? marketData.wards.find((item) => item.wardCode === selectedWardCode) ?? null
@@ -45,6 +53,12 @@ export function MarketExplorer({ result, isDemo }: MarketExplorerProps) {
     setAnnouncement("전체 지도로 복원됨");
   };
 
+  const showRental = (next: boolean) => {
+    if (next === rental) return;
+    setRental(next);
+    setAnnouncement(next ? "임대 매물로 전환됨" : "매매 가격으로 전환됨");
+  };
+
   return (
     <main className="py-6 lg:py-8">
       {isDemo && (
@@ -59,18 +73,18 @@ export function MarketExplorer({ result, isDemo }: MarketExplorerProps) {
       <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-[28px] leading-[1.15] font-[450] tracking-[-0.03em] text-foreground lg:text-[40px]">
-            도쿄 23구 맨션 가격
+            {rental ? "신주쿠구 임대 매물" : "도쿄 23구 맨션 가격"}
           </h1>
-          <p className="mt-2 text-base text-muted-foreground">중고 맨션 · 주택 용도 거래</p>
+          <p className="mt-2 text-base text-muted-foreground">{rental ? "이 컴퓨터에서만 보이는 개인용 화면" : "중고 맨션 · 주택 용도 거래"}</p>
         </div>
-        {marketData && (
+        {marketData && !rental && (
           <p className="font-mono text-[13px] text-muted-foreground tabular-nums">
             기준 {marketData.referenceQuarter} · 수집 {formatCollectedDate(marketData.collectedAt)}
           </p>
         )}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      {!rental && <div className="mt-6 flex flex-wrap items-center gap-3">
         <WardSelect
           selectedWardCode={selectedWardCode}
           onSelect={handleSelectWard}
@@ -84,17 +98,40 @@ export function MarketExplorer({ result, isDemo }: MarketExplorerProps) {
         >
           전체 보기
         </Button>
-      </div>
+      </div>}
 
-      <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] lg:gap-8">
+      <div className={cn("mt-4 grid grid-cols-1 items-start gap-6 lg:gap-8", rental ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]")}>
         <WardMap
           marketData={marketData}
-          selectedWardCode={selectedWardCode}
-          onSelect={handleSelectWard}
+          selectedWardCode={rental ? RENTAL_WARD : selectedWardCode}
+          onSelect={rental ? () => {} : handleSelectWard}
           resetToken={resetToken}
+          onlyWard={rental ? RENTAL_WARD : null}
+          toolbar={rentalEnabled && (
+            <div role="group" aria-label="지도 종류" className="inline-flex rounded-full bg-secondary p-1">
+              {[false, true].map((next) => (
+                <button
+                  key={String(next)}
+                  type="button"
+                  aria-pressed={rental === next}
+                  onClick={() => showRental(next)}
+                  className={cn(
+                    "min-h-11 rounded-full px-4 text-sm font-[540] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    rental === next ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-accent",
+                  )}
+                >
+                  {next ? "임대" : "매매"}
+                </button>
+              ))}
+            </div>
+          )}
         />
 
-        {result.error === "unavailable" ? (
+        {rental ? (
+          <Suspense fallback={<p role="status" className="py-6 text-base text-muted-foreground">매물을 불러오는 중</p>}>
+            <RentalPanel />
+          </Suspense>
+        ) : result.error === "unavailable" ? (
           <section
             role="alert"
             aria-label="자료 조회 오류"
@@ -136,7 +173,7 @@ export function MarketExplorer({ result, isDemo }: MarketExplorerProps) {
         )}
       </div>
 
-      <SourceNotes marketData={marketData} />
+      {!rental && <SourceNotes marketData={marketData} />}
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}

@@ -142,7 +142,7 @@ npm run geo:build -- /tmp/N03-20260101_13.geojson
 
 ## 로컬 전용 임대
 
-2026-12-20 추가. 수집기·판정·보고서는 `scripts/rental/`에 구현했고 합성 자료로 검증했다. 실제 수집 실행, 공개 차단을 포함한 읽기 경로와 화면은 아직 없다. 제품 규칙은 PRD의 `개인용 임대 스크리너`를 따른다. 명령은 `rental:collect`·`rental:report`·`rental:resume`이다.
+2026-12-20 추가. 수집기·판정·보고서는 `scripts/rental/`에 구현했고 합성 자료로 검증했다. 2026-12-24에 읽기 경로(`src/app/api/rental/`, `src/lib/server/rental.ts`)와 화면(`src/components/rental/`)을 추가했다. 실제 수집 실행은 아직 검증하지 않았다. 제품 규칙은 PRD의 `개인용 임대 스크리너`를 따른다. 명령은 `rental:collect`·`rental:app`·`rental:report`·`rental:resume`이다. 수집기와 화면이 함께 쓰는 스키마 버전·필터 계약은 `src/lib/rental/contract.ts`에 둔다.
 
 ```text
 맥의 하루 1회 실행 → scripts/rental/ 수집기 (웹과 별도 프로세스)

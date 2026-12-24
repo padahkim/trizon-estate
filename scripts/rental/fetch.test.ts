@@ -26,8 +26,8 @@ const incomplete = (reason: string) => (error: unknown) => error instanceof Inco
 test("builds only the fixed Shinjuku search URL", () => {
   const url = new URL(listUrl(3));
   assert.equal(url.origin + url.pathname, "https://suumo.jp/jj/chintai/ichiran/FR301FC001/");
-  assert.deepEqual(Object.fromEntries(url.searchParams), { ar: "030", bs: "040", ta: "13", sc: "13104", cb: "0.0", ct: "21.0", co: "1",
-    et: "9999999", mb: "30", mt: "9999999", cn: "9999999", ts: "1", po1: "12", pc: "50", page: "3" });
+  assert.deepEqual(Object.fromEntries(url.searchParams), { ar: "030", bs: "040", ta: "13", sc: "13104", cb: "0.0", ct: "9999999",
+    et: "9999999", mb: "0", mt: "9999999", cn: "9999999", po1: "12", pc: "50", page: "3" });
   for (const page of [0, -1, 1.5, 201, NaN]) assert.throws(() => listUrl(page));
 });
 

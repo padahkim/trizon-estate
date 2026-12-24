@@ -45,8 +45,8 @@ test("counts the latest complete run by desired, S type, studio and unknown tota
   const { store, add } = setup(t);
   add([row("a", "1階"), row("s", "2階", { layout: "1SLDK" }), row("r", "3階", { layout: "ワンルーム" }), row("u", "4階", { rent: parseYen("相談") }),
     row("wide", "5階", { rent: parseYen("20万円") }), row("over", "6階", { rent: parseYen("20.9万円") })]);
-  assert.deepEqual(buildReport(store).latest, { collected: 4, desired: 2, desiredS: 1, studioExtra: 1, unknownTotal: 1,
-    layouts: { "1LDK": 2, "1SLDK": 1, "ワンルーム": 1 } });
+  assert.deepEqual(buildReport(store).latest, { collected: 6, desired: 2, desiredS: 1, studioExtra: 1, unknownTotal: 1,
+    layouts: { "1LDK": 4, "1SLDK": 1, "ワンルーム": 1 } });
 });
 
 test("does not judge with fewer than two complete runs and never shows 0% for an empty comparison", (t) => {

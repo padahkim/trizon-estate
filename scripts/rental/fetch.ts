@@ -17,9 +17,9 @@ export class IncompleteError extends ReasonError {}
 
 export function listUrl(page: number): string {
   if (!Number.isInteger(page) || page < 1 || page > 200) throw new RangeError("Invalid list page");
-  // No layout filter: whether the 1LDK option includes 1SLDK is unverified and S types must not be lost.
-  const query = new URLSearchParams({ ar: "030", bs: "040", ta: "13", sc: "13104", cb: "0.0", ct: "21.0", co: "1", et: "9999999",
-    mb: "30", mt: "9999999", cn: "9999999", ts: "1", po1: "12", pc: "50", page: String(page) });
+  // The whole ward without price, area, layout or building filters; conditions are applied on screen.
+  const query = new URLSearchParams({ ar: "030", bs: "040", ta: "13", sc: "13104", cb: "0.0", ct: "9999999", et: "9999999",
+    mb: "0", mt: "9999999", cn: "9999999", po1: "12", pc: "50", page: String(page) });
   return `${ORIGIN}/jj/chintai/ichiran/FR301FC001/?${query}`;
 }
 
