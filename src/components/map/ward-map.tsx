@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Map as LibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type MapLayerMouseEvent, type StyleSpecification } from "maplibre-gl";
 import type { MarketData, WardCode } from "@/types/market";
-import { buildPriceScale, UNAVAILABLE_COLOR, type PriceScale } from "@/lib/domain/price-scale";
+import { buildPriceScale, PRICE_COLORS, UNAVAILABLE_COLOR, type PriceScale } from "@/lib/domain/price-scale";
 import { isWardCode } from "@/lib/domain/wards";
 import { WARD_LABELS } from "@/lib/geo/ward-labels";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,13 @@ export interface WardMapProps {
   selectedWardCode: WardCode | null;
   onSelect: (wardCode: WardCode) => void;
   resetToken: number;
+  /** Rental mode: only this ward has data. Prices are hidden, the map instance is kept. */
+  onlyWard?: WardCode | null;
+  toolbar?: ReactNode;
 }
+
+const RENTAL_COLOR = PRICE_COLORS[2];
+const PENDING_COLOR = "#3A3550";
 
 // Extents of the committed N03 asset, including its offshore components.
 const BOUNDS: [number, number, number, number] = [139.562786, 35.528198, 139.918901, 35.817706];
@@ -54,7 +60,11 @@ function mapStyle(): StyleSpecification {
   };
 }
 
-function applyPrices(map: LibreMap, data: MarketData | null, scale: PriceScale) {
+function applyPrices(map: LibreMap, data: MarketData | null, scale: PriceScale, onlyWard: WardCode | null) {
+  if (onlyWard) {
+    map.setPaintProperty("wards-fill", "fill-color", ["match", ["get", "wardCode"], onlyWard, RENTAL_COLOR, PENDING_COLOR]);
+    return;
+  }
   if (!data || !data.wards.length) {
     map.setPaintProperty("wards-fill", "fill-color", UNAVAILABLE_COLOR);
     return;
@@ -71,7 +81,7 @@ function applySelection(map: LibreMap, selected: WardCode | null) {
   for (const layer of ["selected-casing", "selected-outline"]) map.setFilter(layer, ["==", ["get", "wardCode"], selected ?? ""]);
 }
 
-export function WardMap({ marketData, selectedWardCode, onSelect, resetToken }: WardMapProps) {
+export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, onlyWard = null, toolbar }: WardMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LibreMap | null>(null);
   const loaded = useRef(false);
@@ -79,16 +89,16 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken }: 
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const scale = useMemo(() => buildPriceScale(marketData?.wards.map(ward => ward.points.find(point => point.quarter === marketData.referenceQuarter)?.priceYenPerM2 ?? null) ?? []), [marketData]);
-  const latest = useRef({ marketData, selectedWardCode, onSelect, scale });
+  const latest = useRef({ marketData, selectedWardCode, onSelect, scale, onlyWard });
   const previousReset = useRef(resetToken);
 
   useEffect(() => {
-    latest.current = { marketData, selectedWardCode, onSelect, scale };
-  }, [marketData, selectedWardCode, onSelect, scale]);
+    latest.current = { marketData, selectedWardCode, onSelect, scale, onlyWard };
+  }, [marketData, selectedWardCode, onSelect, scale, onlyWard]);
 
   useEffect(() => {
-    if (mapRef.current && loaded.current) applyPrices(mapRef.current, marketData, scale);
-  }, [marketData, scale]);
+    if (mapRef.current && loaded.current) applyPrices(mapRef.current, marketData, scale, onlyWard);
+  }, [marketData, scale, onlyWard]);
 
   useEffect(() => {
     if (mapRef.current && loaded.current) applySelection(mapRef.current, selectedWardCode);
@@ -126,13 +136,14 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken }: 
     };
     const onClick = (event: MapLayerMouseEvent) => {
       const code: unknown = event.features?.[0]?.properties.wardCode;
+      if (latest.current.onlyWard && code !== latest.current.onlyWard) return;
       if (isWardCode(code) && code !== latest.current.selectedWardCode) latest.current.onSelect(code);
     };
     const onMoveEnd = () => hideCoveredLabels(markers, latest.current.selectedWardCode);
     const onLoad = () => {
       if (!map || disposed) return;
       try {
-        applyPrices(map, latest.current.marketData, latest.current.scale);
+        applyPrices(map, latest.current.marketData, latest.current.scale, latest.current.onlyWard);
         applySelection(map, latest.current.selectedWardCode);
         loaded.current = true;
         onMoveEnd();
@@ -194,8 +205,16 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken }: 
             <Button variant="outline" size="icon" aria-label="지도 축소" onClick={() => mapRef.current?.zoomOut({ duration: 0 })}>−</Button>
             <Button variant="outline" size="icon" aria-label="지도 확대" onClick={() => mapRef.current?.zoomIn({ duration: 0 })}>+</Button>
           </div>}
+        {toolbar && <div className="ward-map-toolbar">{toolbar}</div>}
       </div>
-      {!failed && <MapLegend scale={scale} />}
+      {!failed && (onlyWard ? (
+        <div className="map-legend" role="group" aria-label="임대 제공 범례">
+          <ul className="map-legend-bins">
+            <li><span className="map-legend-swatch" style={{ backgroundColor: RENTAL_COLOR }} aria-hidden="true" />임대 제공</li>
+            <li><span className="map-legend-swatch" style={{ backgroundColor: PENDING_COLOR }} aria-hidden="true" />준비 중</li>
+          </ul>
+        </div>
+      ) : <MapLegend scale={scale} />)}
       <p className="ward-map-source">경계: <a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html" target="_blank" rel="noreferrer">국토교통성 N03 (2026)</a> · 본 서비스에서 병합·단순화·좌표 변환 가공</p>
     </section>
   );

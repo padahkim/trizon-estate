@@ -1,8 +1,8 @@
-import { inCollectionScope, matchesDesired } from "./conditions.ts";
+import { matchesDesired } from "./conditions.ts";
 import { identityKey } from "./judge.ts";
 import type { CutEvent, CutKind, Observation, RentalStore } from "./store.ts";
 import type { RentalRow } from "./types.ts";
-import { normalizeText } from "./values.ts";
+import { monthlyTotal, normalizeText } from "./values.ts";
 
 interface Retention { fromRun: number; toRun: number; compared: number; sameId: number; sharedSource: number }
 interface DetailedCut extends CutEvent { building: string; detailUrl: string }
@@ -40,8 +40,7 @@ export function buildReport(store: RentalStore): ObservationReport {
   const runs = store.listRuns().filter((run) => run.reason !== "ALREADY_RAN");
   const complete = runs.filter((run) => run.status === "complete");
   const observations = store.loadHistory().flatMap((entry) => entry.observations);
-  const byRun = Map.groupBy(observations, (seen) => seen.runId);
-  const seenIn = (runId: number) => byRun.get(runId) ?? [];
+  const seenIn = (runId: number) => observations.filter((seen) => seen.runId <= runId && runId <= seen.toRun);
   const reasons: Record<string, number> = {};
   for (const { reason } of runs) if (reason) reasons[reason] = (reasons[reason] ?? 0) + 1;
   const count = (status: string) => runs.filter((run) => run.status === status).length;
@@ -49,19 +48,19 @@ export function buildReport(store: RentalStore): ObservationReport {
   const last = complete.at(-1);
   let latest: ObservationReport["latest"] = null;
   if (last) {
-    const rows = seenIn(last.id).map(toRow).filter((row) => inCollectionScope(row) !== "out");
-    const inRange = rows.filter((row) => inCollectionScope(row) === "in");
+    const rows = seenIn(last.id).map(toRow);
     const desired = rows.filter((row) => matchesDesired(row));
     const layouts: Record<string, number> = {};
-    for (const { layout } of inRange) layouts[layout] = (layouts[layout] ?? 0) + 1;
-    latest = { collected: inRange.length, desired: desired.length, desiredS: desired.filter((row) => /^1S/.test(row.layout)).length,
+    for (const { layout } of rows) layouts[layout] = (layouts[layout] ?? 0) + 1;
+    latest = { collected: rows.length, desired: desired.length, desiredS: desired.filter((row) => /^1S/.test(row.layout)).length,
       studioExtra: rows.filter((row) => matchesDesired(row, { includeStudio: true })).length - desired.length,
-      unknownTotal: rows.length - inRange.length, layouts };
+      unknownTotal: rows.filter((row) => monthlyTotal(row.rent, row.fee) === null).length, layouts };
   }
 
   const cuts: ObservationReport["cuts"] = { confirmed: { total: 0, desired: 0 }, relisted: { total: 0, desired: 0 }, "initial-cost": { total: 0, desired: 0 } };
+  const byListing = Map.groupBy(observations, (seen) => seen.listingId);
   const events = store.listEvents().map((event) => {
-    const seen = seenIn(event.runId).find((item) => item.listingId === event.listingId)!;
+    const seen = byListing.get(event.listingId)!.find((item) => item.runId <= event.runId && event.runId <= item.toRun)!;
     cuts[event.kind].total += 1;
     if (matchesDesired(toRow(seen))) cuts[event.kind].desired += 1;
     return { ...event, building: seen.building, detailUrl: seen.detailUrl };
@@ -100,7 +99,7 @@ export function formatReport(report: ObservationReport, options?: { details?: bo
   lines.push("", "[최근 정상 수집의 매물 수]");
   if (!latest) lines.push("없음");
   else {
-    lines.push(`수집 범위 ${latest.collected}건 · 희망 조건 ${latest.desired}건 (S 유형 ${latest.desiredS}건 포함)`,
+    lines.push(`전체 ${latest.collected}건 · 희망 조건 ${latest.desired}건 (S 유형 ${latest.desiredS}건 포함)`,
       `원룸을 켜면 ${latest.studioExtra}건 추가 · 월 합계 해석 불가 ${latest.unknownTotal}건`,
       `구조별: ${Object.entries(latest.layouts).map(([layout, count]) => `${layout} ${count}`).join(", ") || "없음"}`);
   }

@@ -28,13 +28,13 @@ function setup(t: TestContext) {
   return { store, run, requests, nextDay: () => { day += 1; } };
 }
 
-test("collects pages in order, keeps in-scope and unknown rows, and runs once per Japanese day", async (t) => {
+test("collects pages in order, keeps every layout and unknown totals, and runs once per Japanese day", async (t) => {
   const { store, run, requests, nextDay } = setup(t);
   const pages = [page(1, 2, [{ id: id(1) }, { id: id(2), layout: "2LDK" }]), page(2, 2, [{ id: id(1), rent: "16万円" }, { id: id(3), rent: "相談" }])];
   const result = await run(pages);
-  assert.deepEqual([result.outcome, result.pages, result.rows, result.duplicates, result.stored], ["complete", 2, 3, 1, 2]);
+  assert.deepEqual([result.outcome, result.pages, result.rows, result.duplicates, result.stored], ["complete", 2, 3, 1, 3]);
   assert.deepEqual(requests, ["robots", "1", "2"]);
-  assert.deepEqual(store.loadHistory().map((h) => [h.row.id, h.row.rent.yen]), [[id(1), 160000], [id(3), null]]);
+  assert.deepEqual(store.loadHistory().map((h) => [h.row.id, h.row.rent.yen]), [[id(1), 160000], [id(2), 165000], [id(3), null]]);
   assert.equal((await run(pages)).outcome, "already-ran");
   assert.equal(requests.length, 3);
   nextDay();
@@ -42,7 +42,7 @@ test("collects pages in order, keeps in-scope and unknown rows, and runs once pe
   assert.deepEqual(next.events, { confirmed: 1, relisted: 0, "initial-cost": 0 });
 });
 
-test("a known listing that leaves the collection range is still observed, not missing", async (t) => {
+test("expensive listings are observed like any other", async (t) => {
   const { store, run, nextDay } = setup(t);
   await run([page(1, 1, [{ id: id(1) }])]);
   nextDay();
@@ -59,7 +59,7 @@ test("partial or suspicious runs leave history untouched and count as the day's 
     ["PAGE_COUNT_CHANGED", [page(1, 3, [{}]), page(2, 9, [{}])]],
     ["NO_ROWS", [page(1, 1, [])]],
     ["OUT_OF_AREA", [page(1, 1, [{}], "東京都渋谷区合成町")]],
-    ["PAGE_LIMIT", [page(1, 121, [{}])]],
+    ["PAGE_LIMIT", [page(1, 201, [{}])]],
     ["NOT_A_LIST", ["<html><body>maintenance</body></html>"]],
   ];
   for (const [reason, pages] of cases) {

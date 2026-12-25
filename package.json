@@ -19,6 +19,7 @@
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=.runtime/browsers playwright test",
     "ingest": "node scripts/ingest/cli.ts",
     "geo:build": "node scripts/geo/build-wards.mjs",
+    "rental:app": "node scripts/run-next.ts dev --rental --webpack --port 3100",
     "rental:collect": "node scripts/rental/cli.ts collect",
     "rental:report": "node scripts/rental/cli.ts report",
     "rental:resume": "node scripts/rental/cli.ts resume"

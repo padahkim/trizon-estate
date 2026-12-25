@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createSyntheticMarketData, SYNTHETIC_DATA_NOTICE } from "@/lib/dev/market-fixture";
@@ -13,14 +13,19 @@ vi.mock("@/components/map/ward-map", () => ({
     selectedWardCode,
     onSelect,
     resetToken,
+    onlyWard,
+    toolbar,
   }: {
     selectedWardCode: WardCode | null;
     onSelect: (code: WardCode) => void;
     resetToken: number;
+    onlyWard?: WardCode | null;
+    toolbar?: ReactNode;
   }) => {
     lastResetToken = resetToken;
     return (
-      <div data-testid="mock-ward-map" data-selected={selectedWardCode ?? ""} data-reset={resetToken}>
+      <div data-testid="mock-ward-map" data-selected={selectedWardCode ?? ""} data-reset={resetToken} data-only={onlyWard ?? ""}>
+        {toolbar}
         <button type="button" data-testid="pick-shibuya" onClick={() => onSelect("13113")}>
           시부야구 선택
         </button>
@@ -110,4 +115,27 @@ test("distinguishes server unavailable error and empty DB without demo notice or
   expect(container.textContent).toContain("아직 공개된 가격 자료가 없습니다");
   expect(container.textContent).not.toContain(SYNTHETIC_DATA_NOTICE);
   expect(container.textContent).not.toMatch(/\d+([.,]\d+)?\s*(만 엔|%|건)/);
+});
+
+vi.mock("@/components/rental/rental-panel", () => ({ default: () => <div data-testid="mock-rental-panel" /> }));
+
+test("rentals appear only when enabled locally, and switching back restores the chosen ward", async () => {
+  const data = createSyntheticMarketData();
+  const button = (name: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === name);
+  const map = () => container.querySelector('[data-testid="mock-ward-map"]');
+  await act(() => root.render(<MarketExplorer key="off" result={{ marketData: null, error: null }} isDemo={false} />));
+  expect(map()?.getAttribute("data-only")).toBe("");
+  expect(button("임대")).toBeUndefined();
+
+  await act(() => root.render(<MarketExplorer key="on" result={{ marketData: data, error: null }} isDemo={false} rentalEnabled />));
+  expect(container.querySelector('[data-testid="mock-rental-panel"]')).toBeNull();
+  await act(() => container.querySelector<HTMLButtonElement>('[data-testid="pick-shibuya"]')?.click());
+  await act(async () => button("임대")?.click());
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="mock-rental-panel"]')).not.toBeNull());
+  expect([map()?.getAttribute("data-only"), map()?.getAttribute("data-selected")]).toEqual(["13104", "13104"]);
+  await act(async () => button("매매")?.click());
+  expect(map()?.getAttribute("data-selected")).toBe("13113");
+
+  await act(async () => root.render(<MarketExplorer key="alone" result={{ marketData: null, error: "unavailable" }} isDemo={false} rentalEnabled />));
+  expect(map()?.getAttribute("data-only")).toBe("13104");
 });

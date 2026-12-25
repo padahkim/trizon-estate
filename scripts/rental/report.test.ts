@@ -45,8 +45,8 @@ test("counts the latest complete run by desired, S type, studio and unknown tota
   const { store, add } = setup(t);
   add([row("a", "1階"), row("s", "2階", { layout: "1SLDK" }), row("r", "3階", { layout: "ワンルーム" }), row("u", "4階", { rent: parseYen("相談") }),
     row("wide", "5階", { rent: parseYen("20万円") }), row("over", "6階", { rent: parseYen("20.9万円") })]);
-  assert.deepEqual(buildReport(store).latest, { collected: 4, desired: 2, desiredS: 1, studioExtra: 1, unknownTotal: 1,
-    layouts: { "1LDK": 2, "1SLDK": 1, "ワンルーム": 1 } });
+  assert.deepEqual(buildReport(store).latest, { collected: 6, desired: 2, desiredS: 1, studioExtra: 1, unknownTotal: 1,
+    layouts: { "1LDK": 4, "1SLDK": 1, "ワンルーム": 1 } });
 });
 
 test("does not judge with fewer than two complete runs and never shows 0% for an empty comparison", (t) => {
@@ -81,4 +81,13 @@ test("does not print control characters from already stored text", (t) => {
   const text = formatReport(buildReport(store), { details: true });
   assert.match(text, /맨션/);
   assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});
+
+test("advertiser IDs are compared as seen in each run, even when nothing else changed", (t) => {
+  const { store, add } = setup(t);
+  add([row("a", "1階", { sourceIds: ["111111111111"] })]);
+  add([row("a", "1階", { sourceIds: ["222222222222"] })]);
+  add([row("a", "1階", { sourceIds: ["222222222222", "333333333333"] })]);
+  assert.deepEqual(buildReport(store).retention.map((pair) => [pair.sameId, pair.sharedSource]), [[1, 0], [1, 1]]);
+  assert.deepEqual(store.loadHistory()[0].observations.map((seen) => [seen.runId, seen.toRun, seen.sourceIds.length]), [[1, 1, 1], [2, 2, 1], [3, 3, 2]]);
 });
