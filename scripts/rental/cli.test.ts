@@ -76,3 +76,31 @@ test("report and resume do not create a missing database", async (t) => {
   await run("collect", "--db", db);
   assert.equal(await run("report", "--db", db, "--details"), 0);
 });
+
+test("a scheduled run stays silent once the day was tried", async (t) => {
+  const { db, run, lines, requests } = setup(t);
+  assert.equal(await run("collect", "--db", db), 0);
+  const [sent, printed] = [requests(), lines.length];
+  assert.equal(await run("collect", "--scheduled", "--db", db), 0);
+  assert.deepEqual([requests(), lines.length], [sent, printed]);
+  const store = openStore(db, { readOnly: true });
+  try { assert.equal(store.listRuns().length, 1); } finally { store.close(); }
+});
+
+test("a scheduled run waits for the network and does not use up the day while offline", async (t) => {
+  const { directory, db, lines } = setup(t);
+  let checks = 0, waited = 0, requests = 0, onlineAfter = Infinity;
+  const run = () => runCli(["collect", "--scheduled", "--db", db], {
+    home: directory, out: (line) => lines.push(line), now: () => new Date("2026-12-20T03:00:00Z"),
+    online: async () => ++checks > onlineAfter, sleep: async (ms) => { waited += ms; },
+    client: () => ({ robots: async () => { requests += 1; return ""; },
+      listPage: async () => listHtml({ buildings: buildingHtml([rowHtml()], { address: "東京都新宿区合成町" }) }) }),
+  });
+  assert.equal(await run(), 0);
+  assert.deepEqual([checks, waited, requests, existsSync(db)], [30, 290_000, 0, false]);
+  assert.match(lines.at(-1)!, /오늘 횟수는 쓰지 않았습니다/);
+  checks = 0; onlineAfter = 2;
+  assert.equal(await run(), 0);
+  assert.equal(requests, 1);
+  assert.match(lines.at(-1)!, /확정 인하/);
+});
