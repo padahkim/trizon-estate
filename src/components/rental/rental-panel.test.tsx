@@ -7,7 +7,7 @@ import RentalPanel from "./rental-panel";
 
 const item: RentalItem = { id: "jnc_900000000001", building: "합성맨션", address: "合成町", access: "合成線/合成駅 歩5分 · 合成線/別駅 歩9分", floor: "3階", layout: "1LDK",
   areaM2: 40, ageYears: 10, total: 142000, rent: 132000, fee: 10000, deposit: 0, keyMoney: 132000, url: "https://example.invalid/", firstDay: "2026-12-20",
-  cut: { kind: "confirmed", before: 150000, day: "2026-12-22", percent: 5.33 }, initialCut: false };
+  cut: { kind: "confirmed", before: 150000, day: "2026-12-22", percent: 5.33 }, initialCut: false, initialCutDetail: null };
 const ready: RentalPage = { state: "ready", collectedAt: "2026-12-22T03:00:00Z", completeRuns: 2, problem: null, matched: 60, matchedCuts: 1, medianPerM2: 3550, page: 1, pages: 2, items: [item] };
 
 let root: Root, container: HTMLDivElement, reply: unknown, urls: string[];
@@ -65,7 +65,7 @@ test("typed conditions become one query, go back to page 1 and are remembered", 
 
 test("shows the cut, and loads price history only when opened", async () => {
   await render();
-  for (const text of ["60건", "14.2만 엔", "−8,000엔 · 5.3%", "확정 인하", "㎡당 중앙값 3,550엔"]) expect(container.textContent).toContain(text);
+  for (const text of ["60건", "14.2만 엔", "−8,000엔 · 5.3%", "이전 15만 엔", "확정 인하", "㎡당 중앙값 3,550엔"]) expect(container.textContent).toContain(text);
   expect(urls.some((url) => url.includes("history"))).toBe(false);
   await act(async () => button("자세히").click());
   await settle();

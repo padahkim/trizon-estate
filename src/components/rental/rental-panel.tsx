@@ -72,6 +72,7 @@ function Listing({ item }: { item: RentalItem }) {
           {item.cut && item.total !== null && (
             <>
               <p className="mt-1 text-sm whitespace-nowrap text-[#e2c9fa]">−{(item.cut.before - item.total).toLocaleString("ko-KR")}엔 · {item.cut.percent.toFixed(1)}%</p>
+              <p className="text-[13px] whitespace-nowrap text-muted-foreground">이전 <s>{man(item.cut.before)}</s></p>
               <p className="text-[13px] whitespace-nowrap text-muted-foreground">{day(item.cut.day)}에 확인</p>
             </>
           )}
@@ -92,6 +93,7 @@ function Listing({ item }: { item: RentalItem }) {
           <div className="tabular-nums">
             <p>야칭 {man(item.rent)} · 관리비 {cost(item.fee)}</p>
             <p>시키킹 {cost(item.deposit)} · 레이킹 {cost(item.keyMoney)}</p>
+            {item.initialCutDetail && <p className="text-foreground">초기비용 인하: {item.initialCutDetail.replace("보증금", "시키킹").replace("사례금", "레이킹")}</p>}
             <p lang="ja" className="mt-1">{item.address}</p>
             {others.map((access) => <p lang="ja" key={access}>{access}</p>)}
           </div>

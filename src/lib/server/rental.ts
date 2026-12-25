@@ -67,7 +67,7 @@ function where(filters: RentalFilters): { sql: string; values: SQLInputValue[] }
 type Row = Record<string, SQLInputValue>;
 const number = (value: SQLInputValue) => value as number | null;
 
-function toItem(row: Row): RentalItem {
+function toItem(row: Row, initialDetail: (id: string) => string | null): RentalItem {
   return {
     id: row.id as string, building: row.building as string, address: row.address as string, access: row.access as string,
     floor: row.floor as string, layout: row.layout as string, areaM2: row.area as number, ageYears: number(row.age),
@@ -77,6 +77,7 @@ function toItem(row: Row): RentalItem {
       kind: row.cut_kind as "confirmed" | "relisted", before: row.cut_before as number, day: row.cut_day as string, percent: row.cut_percent as number,
     },
     initialCut: row.initial_cut === 1,
+    initialCutDetail: row.initial_cut === 1 ? initialDetail(row.id as string) : null,
   };
 }
 
@@ -104,11 +105,16 @@ export function findRentals(filters: RentalFilters, page: number, environment: E
     const current = Math.min(page, pages);
     const items = db.prepare(`SELECT * FROM current WHERE ${sql} ORDER BY ${ORDER[filters.sort]}, id LIMIT ? OFFSET ?`)
       .all(...values, PAGE_SIZE, (current - 1) * PAGE_SIZE) as Row[];
+    // current.initial_cut already says the cut is still active; the newest event holds what fell.
+    const initialEvent = db.prepare("SELECT detail FROM events WHERE kind = 'initial-cost' AND listing_id = ? ORDER BY id DESC LIMIT 1");
     return {
       state: "ready", collectedAt: runs.at as string, completeRuns: runs.n as number,
       problem,
       matched, matchedCuts: count.cuts as number, medianPerM2: middle ? Math.round(middle.price as number) : null,
-      page: current, pages, items: items.map(toItem),
+      page: current, pages, items: items.map((item) => toItem(item, (id) => {
+        const event = initialEvent.get(id);
+        return typeof event?.detail === "string" ? event.detail : null;
+      })),
     };
   } catch {
     return { state: "unavailable" };

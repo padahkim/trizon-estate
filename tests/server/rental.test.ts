@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { EMPTY_FILTERS, MY_FILTERS, type RentalFilters, type RentalPage } from "../../src/lib/rental/contract";
+import { parseYen } from "../../scripts/rental/values";
 import { rental, rentalId, writeRentalDays } from "../fixtures/rental-db";
 
 vi.mock("server-only", () => ({}));
@@ -52,6 +53,16 @@ test("cuts come first with their amounts, history merges equal prices and a refu
   expect(numbers(find({ sort: "recent", dropsOnly: true }))).toEqual([1, 2]);
   expect(priceHistory(rentalId(1), environment)).toEqual([{ from: "2026-12-20", to: "2026-12-21", total: 180000 }, { from: "2026-12-22", to: "2026-12-22", total: 160000 }]);
   expect(priceHistory("jnc_1' OR 1", environment)).toBeNull();
+});
+
+test("an active initial-cost cut says what fell", () => {
+  writeRentalDays(environment.TRIZON_RENTAL_DB, [
+    [rental(1), rental(2)],
+    [rental(1, { deposit: parseYen("7.5万円") }), rental(2)],
+  ]);
+  const [first, second] = find().items;
+  expect(first).toMatchObject({ initialCut: true, initialCutDetail: "보증금 150,000엔 → 75,000엔" });
+  expect(second).toMatchObject({ initialCut: false, initialCutDetail: null });
 });
 
 test("pages hold 50 rows and a page past the end shows the last one", () => {

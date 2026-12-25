@@ -129,6 +129,8 @@ export interface RentalItem {
   /** Set only while the current price is still the reduced one. */
   cut: { kind: "confirmed" | "relisted"; before: number; day: string; percent: number } | null;
   initialCut: boolean;
+  /** What fell in the newest initial-cost cut, e.g. "보증금 200,000엔 → 100,000엔". Null without an active one. */
+  initialCutDetail: string | null;
 }
 
 export interface CollectionProblem { status: "incomplete" | "halted" | "running"; reason: string | null; day: string }
