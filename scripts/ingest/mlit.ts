@@ -2,7 +2,7 @@ import type { Quarter } from "../../src/types/market.ts";
 import { isQuarter } from "../../src/lib/domain/quarters.ts";
 
 export type IngestErrorCode =
-  | "INGEST_ARGUMENTS" | "INGEST_CRITERIA" | "INGEST_ENV" | "INGEST_VALIDATION" | "INGEST_PUBLISH" | "INGEST_FAILED"
+  | "INGEST_ARGUMENTS" | "INGEST_CRITERIA" | "INGEST_ENV" | "INGEST_VALIDATION" | "INGEST_REFERENCE_EMPTY" | "INGEST_PUBLISH" | "INGEST_FAILED"
   | "INGEST_MLIT_AUTH" | "INGEST_MLIT_SCHEMA" | "INGEST_MLIT_HTTP" | "INGEST_MLIT_REDIRECT"
   | "INGEST_MLIT_RATE_LIMIT" | "INGEST_MLIT_SERVER" | "INGEST_MLIT_NETWORK";
 

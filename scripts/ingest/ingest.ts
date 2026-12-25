@@ -49,6 +49,9 @@ export async function ingest(options: IngestOptions, dependencies: IngestDepende
   const summary: IngestSummary = { quarters: 0, receivedRows: 0, acceptedRows: 0, excludedRows: 0 };
   for (const [index, quarter] of quarters.entries()) {
     const rows = await fetchQuarter(quarter, options.mlitApiKey, dependencies);
+    // Tokyo always has sales, so an empty reference quarter is one that is not published yet.
+    // Older quarters may be empty; publishing without the newest one would blank every current price.
+    if (quarter === options.quarter && rows.length === 0) throw new IngestError("INGEST_REFERENCE_EMPTY");
     const normalized = normalizeTransactions(rows, quarter, criteria.housingRule);
     partitions.push({ source: "XIT001", quarter, transactions: normalized.transactions });
     replacements.push({ source: "XIT001", quarter, rows: rows.map((payload, i) => ({ rowOrdinal: i + 1, payload })) });

@@ -41,6 +41,10 @@ describe("formatYoy", () => {
 describe("formatCollectedDate and pointStatusReason", () => {
   test("formats ISO collectedAt date without timezone drift", () => {
     expect(formatCollectedDate("2026-08-01T00:00:00+09:00")).toBe("2026-08-01");
+    // Collected at 08:30 in Tokyo; the publisher stores UTC.
+    expect(formatCollectedDate("2026-07-31T23:30:00.000Z")).toBe("2026-08-01");
+    expect(formatCollectedDate("2026-08-01T14:59:59Z")).toBe("2026-08-01");
+    expect(formatCollectedDate("not a date")).toBe("not a date");
   });
 
   test("returns distinct Korean reasons for insufficient_sample and no_data", () => {

@@ -17,6 +17,9 @@ function rows(quarter: Quarter) {
     TradePrice: "60000000", Area: "60", DistrictName: "SYNTHETIC_PRIVATE_ADDRESS" };
   return [row, row, { ...row, Use: "", Purpose: "住宅" }, { ...row, Type: "宅地(土地)", MunicipalityCode: "13201" }];
 }
+/** Only the reference quarter has rows. */
+const onlyReference: typeof fetch = async (input) =>
+  Response.json({ status: "OK", data: quarterFrom(input) === options.quarter ? rows(options.quarter) : [] });
 function quarterFrom(input: Parameters<typeof fetch>[0]): Quarter {
   const url = new URL(String(input));
   return `${url.searchParams.get("year")}-Q${url.searchParams.get("quarter")}` as Quarter;
@@ -59,15 +62,15 @@ test("sequentially collects exactly 20 quarters across six years, then publishes
   assert.equal(JSON.stringify(summary).includes("SYNTHETIC"), false);
 });
 
-test("empty 404 and OK quarters are explicit replacements and null public prices", async () => {
+test("older empty 404 and OK quarters are explicit replacements and null public prices", async () => {
   let calls = 0, writes = 0;
   await ingest(options, {
-    now, sleep: async () => {}, fetchImpl: async () => ++calls % 2 ? new Response(null, { status: 404 }) : Response.json({ status: "OK", data: [] }),
+    now, sleep: async () => {}, fetchImpl: async (input) => ++calls % 2 ? new Response(null, { status: 404 }) : onlyReference(input),
     publishSnapshot: async (snapshot) => {
       writes++;
       assert.equal(snapshot.replacements.length, 20);
-      assert.ok(snapshot.replacements.every((partition) => partition.rows.length === 0));
-      assert.ok(snapshot.marketData.wards.every((ward) => ward.points.every((p) => p.status === "no_data" && p.priceYenPerM2 === null)));
+      assert.ok(snapshot.replacements.slice(0, 19).every((partition) => partition.rows.length === 0));
+      assert.ok(snapshot.marketData.wards.every((ward) => ward.points.slice(0, 19).every((p) => p.status === "no_data" && p.priceYenPerM2 === null)));
     },
   });
   assert.equal(calls, 20);
@@ -90,7 +93,7 @@ for (const status of [401, 400, 429, 503, 200]) {
 
 test("invalid clock/aggregation fails before publishing; publish failure is never retried", async () => {
   let writes = 0;
-  const dependencies = { now: () => new Date(NaN), sleep: async () => {}, fetchImpl: async () => Response.json({ status: "OK", data: [] }),
+  const dependencies = { now: () => new Date(NaN), sleep: async () => {}, fetchImpl: onlyReference,
     publishSnapshot: async () => { writes++; throw new Error("SYNTHETIC_SERVICE"); } };
   await assert.rejects(ingest(options, dependencies), { message: "INGEST_VALIDATION" });
   assert.equal(writes, 0);
@@ -135,7 +138,7 @@ test("supabase-js sends one authenticated POST to apply_market_snapshot with the
     assert.ok(address && typeof address === "object");
     const publishSnapshot = createPublisher({ supabaseUrl: `http://127.0.0.1:${address.port}`, serviceRoleKey: "SYNTHETIC_SERVICE" });
     let snapshot: IngestSnapshot | undefined;
-    await ingest(options, { now, sleep: async () => {}, fetchImpl: async () => Response.json({ status: "OK", data: [] }),
+    await ingest(options, { now, sleep: async () => {}, fetchImpl: onlyReference,
       publishSnapshot: async (input) => { snapshot = input; await publishSnapshot(input); } });
     assert.deepEqual(requests, [{ url: "/rest/v1/rpc/apply_market_snapshot", method: "POST",
       authorization: "Bearer SYNTHETIC_SERVICE", apikey: "SYNTHETIC_SERVICE", body: { snapshot } }]);
@@ -153,7 +156,17 @@ for (const failure of ["network", "http", "redirect"] as const) {
         return new Response("SYNTHETIC_PRIVATE", { status: failure === "redirect" ? 307 : 503 });
       },
     });
-    await assert.rejects(ingest(options, { now, sleep: async () => {}, fetchImpl: async () => Response.json({ status: "OK", data: [] }), publishSnapshot }), { message: "INGEST_PUBLISH" });
+    await assert.rejects(ingest(options, { now, sleep: async () => {}, fetchImpl: onlyReference, publishSnapshot }), { message: "INGEST_PUBLISH" });
     assert.equal(calls, 1);
   });
 }
+
+test("a reference quarter without any source rows never replaces published data", async () => {
+  for (const empty of [() => new Response(null, { status: 404 }), () => Response.json({ status: "OK", data: [] })]) {
+    let published = 0;
+    await assert.rejects(ingest(options, {
+      now, sleep: async () => {}, fetchImpl: async () => empty(), publishSnapshot: async () => { published++; },
+    }), { message: "INGEST_REFERENCE_EMPTY" });
+    assert.equal(published, 0);
+  }
+});

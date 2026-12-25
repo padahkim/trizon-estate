@@ -40,9 +40,12 @@ export function formatYoy(yoyPct: number | null, yoyStatus: YoyStatus): Formatte
   return { label: `전년 동기 대비 ${sign}${Math.abs(rounded).toFixed(1)}%`, isMissing: false };
 }
 
+const tokyoDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", dateStyle: "short" });
+
+/** The calendar date in Tokyo, whatever offset the timestamp was stored with. */
 export function formatCollectedDate(collectedAt: string): string {
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(collectedAt);
-  return match ? match[1] : collectedAt;
+  const time = Date.parse(collectedAt);
+  return Number.isNaN(time) ? collectedAt : tokyoDate.format(time);
 }
 
 export function pointStatusReason(point: QuarterPoint): string {

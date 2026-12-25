@@ -9,7 +9,7 @@ import type { IngestCriteria } from "./ingest.ts";
 import { IngestError } from "./mlit.ts";
 
 type Options = { help: true } | { quarter: Quarter; criteriaPath: string };
-const HELP = "Usage: npm run ingest -- --quarter YYYY-QN --criteria /absolute/path/criteria.json\nRequires inherited MLIT_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Never reads environment files.\nCollects 20 quarters, then calls apply_market_snapshot once. Live DB function/setup and finalized criteria are required before actual use.";
+const HELP = "Usage: npm run ingest -- --quarter YYYY-QN --criteria /absolute/path/criteria.json\nRequires inherited MLIT_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Never reads environment files.\nCollects 20 quarters, then calls apply_market_snapshot once. Stops without writing when the chosen quarter has no rows yet (INGEST_REFERENCE_EMPTY). Live DB function/setup and finalized criteria are required before actual use.";
 
 export function parseOptions(args: string[]): Options {
   if (args.length === 1 && args[0] === "--help") return { help: true };
