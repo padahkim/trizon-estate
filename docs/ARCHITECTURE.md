@@ -142,7 +142,7 @@ npm run geo:build -- /tmp/N03-20260101_13.geojson
 
 ## 로컬 전용 임대
 
-2026-12-20 추가. 수집기·판정·보고서는 `scripts/rental/`에 구현했고 합성 자료로 검증했다. 2026-12-24에 읽기 경로(`src/app/api/rental/`, `src/lib/server/rental.ts`)와 화면(`src/components/rental/`)을 추가했다. 2026-12-20에 조건을 좁힌 이전 검색으로 실제 수집 1회를 정상 완료했다(27페이지, 거부·중단 없음). 조건 없는 전체 검색(약 96페이지)의 실제 실행과 ID 유지 여부는 아직 확인하지 않았다. 제품 규칙은 PRD의 `개인용 임대 스크리너`를 따른다. 명령은 `rental:collect`·`rental:app`·`rental:report`·`rental:resume`이다. 수집기와 화면이 함께 쓰는 스키마 버전·필터 계약은 `src/lib/rental/contract.ts`에 둔다.
+2026-12-20 추가. 수집기·판정·보고서는 `scripts/rental/`에 구현했고 합성 자료로 검증했다. 2026-12-24에 읽기 경로(`src/app/api/rental/`, `src/lib/server/rental.ts`)와 화면(`src/components/rental/`)을 추가했다. 2026-12-20에 조건을 좁힌 이전 검색으로 실제 수집 1회를 정상 완료했다(27페이지, 거부·중단 없음). 조건 없는 전체 검색(약 96페이지)의 실제 실행과 ID 유지 여부는 아직 확인하지 않았다. 제품 규칙은 PRD의 `개인용 임대 스크리너`를 따른다. 명령은 `rental:collect`·`rental:schedule`(launchd 자동 수집, ADR-017)·`rental:app`·`rental:report`·`rental:resume`이다. 수집기와 화면이 함께 쓰는 스키마 버전·필터 계약은 `src/lib/rental/contract.ts`에 둔다.
 
 ```text
 맥의 하루 1회 실행 → scripts/rental/ 수집기 (웹과 별도 프로세스)
