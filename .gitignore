@@ -1,5 +1,6 @@
 # Node / Next.js / Test
 node_modules/
+.runtime/
 .next/
 out/
 build/
@@ -17,6 +18,7 @@ __pycache__/
 .venv/
 .env
 .env.*
+*.env
 !.env.example
 *.egg-info/
 
@@ -26,3 +28,9 @@ phases/**/step*-output.json
 
 # OS
 .DS_Store
+
+# Local editor settings
+/.vscode/
+
+# Local executor advisory lock (kept after process exit)
+/.harness-execute.lock

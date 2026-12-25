@@ -13,6 +13,7 @@ def codex_command(root: Path) -> list[str]:
         "codex",
         "--cd", str(root.resolve()),
         "-c", "features.hooks=true",
+        "-c", "sandbox_workspace_write.network_access=true",
     ]
 
 

@@ -8,6 +8,7 @@ Usage:
 
 import argparse
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -87,18 +88,195 @@ class StepExecutor:
         self._phase_name = idx.get("phase", phase_dir_name)
         self._total = len(idx["steps"])
 
-    def run(self):
-        self._print_header()
-        self._check_codex_cli()
-        self._check_placeholders()
-        self._check_blockers()
-        self._checkout_branch()
-        guardrails = self._load_guardrails()
-        self._ensure_created_at()
-        self._execute_all_steps(guardrails)
-        self._finalize()
+    def run(self, *, preflight_only: bool = False, recover_environment: bool = False):
+        with self._execution_lock():
+            self._print_header()
+            self._check_codex_cli()
+            self._check_execution_environment()
+            if preflight_only:
+                return
+            if recover_environment:
+                self._recover_environment_failure()
+            self._check_placeholders()
+            self._check_blockers()
+            self._checkout_branch()
+            guardrails = self._load_guardrails()
+            self._ensure_created_at()
+            self._execute_all_steps(guardrails)
+            self._finalize()
 
     # --- preflight ---
+
+    @contextlib.contextmanager
+    def _execution_lock(self):
+        # Keep the file after unlock: unlinking it could let a third process
+        # lock a different inode while another process still owns the old one.
+        with open(Path(self._root) / ".harness-execute.lock", "a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                self._environment_error("다른 하네스가 실행 중입니다. 중복 실행하지 않습니다.")
+            try:
+                yield
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    @staticmethod
+    def _environment_error(message: str):
+        print(f"\n  실행 환경 점검 실패: {message}")
+        print("  phase 상태·제품 파일·커밋은 변경하지 않습니다.")
+        raise SystemExit(2)
+
+    def _check_execution_environment(self):
+        """Fail before a phase starts; model text alone is never success."""
+        self._environment_verified = False
+        self._browser_verified = False
+        steps = self._read_json(self._index_file)["steps"]
+        unfinished = next((step for step in steps if step["status"] != "completed"), None)
+        needs_browser = (self._phase_dir_name == "0-offline-mvp" and unfinished is not None
+                         and unfinished["step"] >= 6)
+
+        def invoke(command, *, timeout=30, prompt=None):
+            try:
+                result = subprocess.run(command, cwd=self._root, input=prompt,
+                                        capture_output=True, text=True, timeout=timeout)
+            except (OSError, subprocess.TimeoutExpired):
+                self._environment_error(f"{command[0]} 실행 불가 또는 시간 초과")
+            if result.returncode != 0:
+                if "sandbox_apply" in (result.stderr or "") + (result.stdout or ""):
+                    self._environment_error(
+                        "sandbox-exec: sandbox_apply: Operation not permitted "
+                        f"(exit {result.returncode}). 일반 Terminal에서 같은 명령으로 확인하세요. "
+                        "샌드박스·훅을 끄거나 trust를 우회하지 마세요."
+                    )
+                self._environment_error(f"{' '.join(command[:2])}: exit {result.returncode}")
+            return result.stdout
+
+        node_version = invoke(["node", "--version"]).strip()
+        codex_version = invoke(["codex", "--version"]).strip()
+        print(f"  Runtime: {node_version}, {codex_version}")
+        print(f"  Node: {shutil.which('node')}")
+        print(f"  Codex: {shutil.which('codex')}")
+        for actual, pattern, minimum in (
+            (node_version, r"v(\d+)\.(\d+)\.(\d+)", (26, 13, 0)),
+            (codex_version, r"codex-cli (\d+)\.(\d+)\.(\d+)", (0, 167, 0)),
+        ):
+            match = re.fullmatch(pattern, actual)
+            if not match or tuple(map(int, match.groups())) < minimum:
+                self._environment_error(
+                    "Node 26.13.0 이상·Codex 0.167.0 이상이 필요합니다. "
+                    "기존 Terminal은 nvm use 26.13.0 실행 후 다시 시도하세요."
+                )
+
+        # Codex 0.167 uses `sandbox -- COMMAND`; there is no macos subcommand.
+        native_pwd = invoke(["codex", "sandbox", "--", "/bin/pwd"]).strip()
+        if not native_pwd or Path(native_pwd).resolve() != Path(self._root).resolve():
+            self._environment_error("네이티브 샌드박스의 작업 경로가 일치하지 않습니다.")
+        try:
+            doctor = json.loads(invoke(["codex", "doctor", "--network-only", "--json"], timeout=60))
+        except json.JSONDecodeError:
+            self._environment_error("Codex 연결 진단이 유효한 JSON을 반환하지 않았습니다.")
+        if not isinstance(doctor, dict) or doctor.get("overallStatus") != "ok":
+            self._environment_error("Codex 모델 연결 진단이 통과하지 못했습니다.")
+
+        shell_command = (
+            "pwd && git status --short && node --version && codex --version && "
+            "npm ping --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000"
+        )
+        if needs_browser:
+            shell_command += " && node scripts/check-browser.mjs"
+        prompt = (
+            "하네스 실행 전 환경 점검이다. 파일 수정·phase 실행·commit·push는 금지한다. "
+            "보호된 .env·.env.*·*.env를 읽거나 자동 로드하지 마라. "
+            "샌드박스·훅을 우회하지 마라. 기본 로그인 셸의 exec_command 한 번으로 "
+            f"다음 명령을 그대로 실행하고 결과를 보고하라: {shell_command}\n"
+            "도구 실행이 실패하면 정확한 오류를 보고하고 즉시 중단하라."
+        )
+        command = codex_command(Path(self._root)) + [
+            "--ask-for-approval", "never", "exec", "--sandbox", "workspace-write",
+            "--json", "--color", "never", "-",
+        ]
+        print("  Checking workspace-write child command execution...", flush=True)
+        output = invoke(command, timeout=180, prompt=prompt)
+        try:
+            events = [json.loads(line) for line in output.splitlines() if line.strip()]
+            terminal = next((e for e in reversed(events)
+                             if e.get("type") in ("turn.completed", "turn.failed")), {})
+            commands = [e["item"] for e in events if e.get("type") == "item.completed"
+                        and e.get("item", {}).get("type") == "command_execution"]
+            verified = any(
+                shell_command in item.get("command", "") and item.get("exit_code") == 0
+                and all(value in item.get("aggregated_output", "")
+                        for value in (self._root, node_version, codex_version))
+                and (not needs_browser or re.search(
+                    r"^HARNESS_BROWSER_OK [^\r\n]+$", item.get("aggregated_output", ""), re.MULTILINE))
+                for item in commands
+            )
+            failed = any(item.get("exit_code") != 0 for item in commands)
+        except (json.JSONDecodeError, AttributeError, TypeError, KeyError):
+            self._environment_error("자식 Codex 실행 증거를 해석하지 못했습니다.")
+        if terminal.get("type") != "turn.completed" or not verified or failed:
+            if needs_browser and any(
+                "MachPortRendezvousServer" in item.get("aggregated_output", "")
+                and "Permission denied" in item.get("aggregated_output", "") for item in commands
+            ):
+                self._environment_error(
+                    "Chromium의 macOS Mach IPC 등록이 거부됐습니다 (Permission denied 1100). "
+                    "일반 Terminal에서도 같은 workspace-write 브라우저 점검을 확인하세요. "
+                    "샌드박스·훅은 유지하며 step 6 차단을 해제하지 않습니다."
+                )
+            detail = "·Chromium" if needs_browser else ""
+            self._environment_error(f"자식의 실제 명령{detail} 성공 증거가 없습니다. 텍스트 응답만으로 재개하지 않습니다.")
+        self._environment_verified = True
+        self._browser_verified = needs_browser
+        print("  ✓ 모델 연결·네이티브 샌드박스·자식 workspace-write 실제 명령·npm 네트워크 통과")
+        if needs_browser:
+            print("  ✓ 같은 자식 workspace-write 샌드박스에서 실제 Chromium 실행·로컬 HTML 확인·종료 통과")
+
+    def _recover_environment_failure(self):
+        """Recover only known offline environment failures after verified preflight."""
+        if not getattr(self, "_environment_verified", False):
+            self._environment_error("실제 실행 환경 검증 전에 복구할 수 없습니다.")
+        index = self._read_json(self._index_file)
+        first = next((step for step in index.get("steps", []) if step.get("status") != "completed"), {})
+        reason = first.get("blocked_reason", "") + first.get("error_message", "")
+        initial_failure = first.get("step") == 0 and any(marker in reason for marker in (
+            "sandbox_apply", "workspace routing discovery failed", "ENOTFOUND registry.npmjs.org",
+        ))
+        browser_failure = (first.get("step") == 6 and first.get("name") == "ward-map"
+                           and "MachPortRendezvousServer" in reason and "Permission denied" in reason)
+        if (self._phase_dir_name != "0-offline-mvp" or first.get("status") not in ("blocked", "error")
+                or not (initial_failure or browser_failure)):
+            self._environment_error("이 옵션은 offline step 0의 알려진 환경 오류와 step 6의 Chromium 권한 오류만 복구합니다.")
+        if browser_failure and not getattr(self, "_browser_verified", False):
+            self._environment_error("같은 자식 workspace-write에서 실제 Chromium 성공을 확인한 뒤에만 복구할 수 있습니다.")
+        if any(s is not first and s.get("status") in ("blocked", "error") for s in index["steps"]):
+            self._environment_error("다른 step의 차단·오류를 먼저 해결해야 합니다.")
+        paths = [self._index_file, self._top_index_file]
+        originals = {p: p.read_bytes() for p in paths}
+        top = self._read_json(self._top_index_file)
+        first["status"] = "pending"
+        for key in ("blocked_reason", "error_message", "blocked_at", "failed_at", "started_at"):
+            first.pop(key, None)
+        for phase in top.get("phases", []):
+            if phase.get("dir") == self._phase_dir_name:
+                phase["status"] = "pending"
+                for key in ("blocked_at", "failed_at"):
+                    phase.pop(key, None)
+        try:
+            self._write_json(self._index_file, index)
+            self._write_json(self._top_index_file, top)
+            result = subprocess.run(
+                [sys.executable, str(Path(self._root) / "scripts/validate_phase.py"), self._phase_dir_name],
+                cwd=self._root, capture_output=True, text=True, timeout=30,
+            )
+            if result.returncode != 0:
+                raise ValueError("phase validation failed")
+        except BaseException:
+            for path, original in originals.items():
+                path.write_bytes(original)
+            self._environment_error("복구 후 phase 검증이 실패해 기존 인덱스를 복원했습니다.")
+        print(f"  ✓ step {first['step']} pending 복구·phase 검증 통과. 기존 하네스를 실행합니다.")
 
     def _check_codex_cli(self):
         if shutil.which("codex") is None:
@@ -515,9 +693,14 @@ def main():
     parser = argparse.ArgumentParser(description="Harness Step Executor")
     parser.add_argument("phase_dir", help="Phase directory name (e.g. 0-mvp)")
     parser.add_argument("--push", action="store_true", help="Push branch after completion")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--preflight-only", action="store_true", help="실제 샌드박스·모델·자식 명령만 확인 (phase 실행 없음)")
+    checks.add_argument("--recover-environment", action="store_true", help="환경 검증 후 offline step 0/6의 알려진 환경 차단 복구·검증·실행")
     args = parser.parse_args()
 
-    StepExecutor(args.phase_dir, auto_push=args.push).run()
+    StepExecutor(args.phase_dir, auto_push=args.push).run(
+        preflight_only=args.preflight_only, recover_environment=args.recover_environment,
+    )
 
 
 if __name__ == "__main__":

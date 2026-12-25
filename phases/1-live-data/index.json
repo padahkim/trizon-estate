@@ -1,0 +1,26 @@
+{
+  "project": "trizon-estate",
+  "phase": "1-live-data",
+  "steps": [
+    {
+      "step": 0,
+      "name": "sample-criteria",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "db-schema-rpc",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "ingest-publish",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "release-verification",
+      "status": "pending"
+    }
+  ]
+}

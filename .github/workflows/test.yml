@@ -17,3 +17,19 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Test
         run: pytest scripts/ -v
+
+  node:
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.runtime/browsers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
