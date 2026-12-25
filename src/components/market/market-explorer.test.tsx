@@ -129,12 +129,22 @@ test("rentals appear only when enabled locally, and switching back restores the 
 
   await act(() => root.render(<MarketExplorer key="on" result={{ marketData: data, error: null }} isDemo={false} rentalEnabled />));
   expect(container.querySelector('[data-testid="mock-rental-panel"]')).toBeNull();
+  for (const label of ["매매", "임대"]) {
+    const toggleBtn = button(label);
+    expect(toggleBtn?.className).toContain("focus-visible:ring-offset-2");
+    expect(toggleBtn?.className).toContain("focus-visible:ring-offset-background");
+  }
   await act(() => container.querySelector<HTMLButtonElement>('[data-testid="pick-shibuya"]')?.click());
+  await act(() => button("1년")?.click());
+  expect(container.querySelector('[data-testid="mock-price-chart"]')?.getAttribute("data-range")).toBe("1");
   await act(async () => button("임대")?.click());
   await vi.waitFor(() => expect(container.querySelector('[data-testid="mock-rental-panel"]')).not.toBeNull());
   expect([map()?.getAttribute("data-only"), map()?.getAttribute("data-selected")]).toEqual(["13104", "13104"]);
+  expect(container.querySelector('[role="combobox"]')).toBeNull();
+  expect(container.querySelector("#data-notes")).toBeNull();
   await act(async () => button("매매")?.click());
   expect(map()?.getAttribute("data-selected")).toBe("13113");
+  expect(container.querySelector('[data-testid="mock-price-chart"]')?.getAttribute("data-range")).toBe("1");
 
   await act(async () => root.render(<MarketExplorer key="alone" result={{ marketData: null, error: "unavailable" }} isDemo={false} rentalEnabled />));
   expect(map()?.getAttribute("data-only")).toBe("13104");

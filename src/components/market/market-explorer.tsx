@@ -116,7 +116,7 @@ export function MarketExplorer({ result, isDemo, rentalEnabled = false }: Market
                   aria-pressed={rental === next}
                   onClick={() => showRental(next)}
                   className={cn(
-                    "min-h-11 rounded-full px-4 text-sm font-[540] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "min-h-11 rounded-full px-4 text-sm font-[540] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                     rental === next ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-accent",
                   )}
                 >

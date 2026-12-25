@@ -37,6 +37,7 @@ export function QuarterReader({ points, selectedQuarter, onChange, decimals }: Q
   return (
     <div
       data-quarter-reader
+      role="group"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-label="선택 분기 상세 읽기. 좌우 방향키로 분기를 이동할 수 있습니다."

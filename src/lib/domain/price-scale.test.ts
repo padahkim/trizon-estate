@@ -60,4 +60,46 @@ describe("reversible latest-quarter equal-interval design scale (yen/m²)", () =
     expect(scale.colorFor(min)).not.toBe(UNAVAILABLE_COLOR);
     expect(scale.colorFor(max)).not.toBe(UNAVAILABLE_COLOR);
   });
+
+  test("formats repeating decimals cleanly at 1 decimal place without exposing 16-digit tails", () => {
+    const scale = buildPriceScale([60_000_000 / 55, 100_000_000 / 45]);
+    expect(scale.kind).toBe("range");
+    expect(scale.bins).toHaveLength(5);
+    expect(scale.bins[0].lowerLabel).toBe("109.1");
+    expect(scale.bins[4].upperLabel).toBe("222.2");
+    for (const bin of scale.bins) {
+      expect(bin.lowerLabel).toMatch(/^\d+(?:,\d{3})*(?:\.\d)?$/);
+      expect(bin.upperLabel).toMatch(/^\d+(?:,\d{3})*(?:\.\d)?$/);
+      expect(bin.upperLabel).not.toBe(bin.lowerLabel);
+    }
+
+    const equal = buildPriceScale([60_000_000 / 55]);
+    expect(equal.kind).toBe("equal");
+    expect(equal.bins[0].lowerLabel).toBe("109.1");
+    expect(equal.bins[0].upperLabel).toBe("109.1");
+  });
+
+  test("escalates decimal precision minimally only when adjacent boundaries collide", () => {
+    const closeRepeating = buildPriceScale([60_000_000 / 55, 60_000_000 / 55 + 500]);
+    expect(closeRepeating.bins).toHaveLength(5);
+    expect(closeRepeating.bins[0].lowerLabel).toBe("109.09");
+    expect(closeRepeating.bins[4].upperLabel).toBe("109.14");
+    for (const bin of closeRepeating.bins) {
+      expect(bin.lowerLabel).toMatch(/^\d+(?:,\d{3})*(?:\.\d{1,2})?$/);
+      expect(bin.upperLabel).toMatch(/^\d+(?:,\d{3})*(?:\.\d{1,2})?$/);
+      expect(bin.upperLabel).not.toBe(bin.lowerLabel);
+    }
+
+    const closeExact = buildPriceScale([1_000_000, 1_000_050]);
+    expect(closeExact.bins).toHaveLength(5);
+    expect(closeExact.bins[0].lowerLabel).toBe("100");
+    expect(closeExact.bins[4].upperLabel).toBe("100.005");
+    for (const bin of closeExact.bins) {
+      expect(bin.upperLabel).not.toBe(bin.lowerLabel);
+    }
+
+    const subUnit = buildPriceScale([100, 100_000]);
+    expect(subUnit.bins[0].lowerLabel).toBe("0.01");
+    expect(subUnit.bins[0].lowerLabel).not.toBe("0");
+  });
 });

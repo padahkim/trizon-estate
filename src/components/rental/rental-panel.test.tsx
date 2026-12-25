@@ -99,3 +99,101 @@ test("tells no data, first day, refusal and failure apart", async () => {
   await settle();
   expect(container.textContent).toContain("매물을 불러오지 못했습니다");
 });
+
+test("always renders #data-notes with SUUMO notice across all states and places last collected time above filters", async () => {
+  const assertNotes = () => {
+    const notes = container.querySelector<HTMLElement>("#data-notes");
+    expect(notes).not.toBeNull();
+    expect(notes?.tabIndex).toBe(-1);
+    expect(notes?.textContent).toContain("SUUMO 광고를 개인용으로 관측한 값");
+    expect(notes?.className).toContain("focus-visible:ring-offset-2");
+    expect(notes?.className).toContain("focus-visible:ring-offset-background");
+  };
+
+  // Loading state (before debounce settles)
+  await act(() => root.render(<RentalPanel />));
+  expect(container.textContent).toContain("매물을 불러오는 중");
+  assertNotes();
+
+  // Ready state: last collected appears before filter form
+  await settle();
+  assertNotes();
+  const lastCollected = [...container.querySelectorAll("p")].find((p) => p.textContent?.includes("마지막 정상 수집"));
+  const form = container.querySelector('form[aria-label="매물 조건"]');
+  expect(lastCollected).toBeDefined();
+  expect(form).not.toBeNull();
+  expect(Boolean(lastCollected!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+  // Focus ring offset on controls
+  for (const el of [button("전체"), button("내린 매물만"), button("자세히"), container.querySelector("select")!, container.querySelector('a[href="https://example.invalid/"]')!]) {
+    expect(el.className).toContain("focus-visible:ring-offset-2");
+    expect(el.className).toContain("focus-visible:ring-offset-background");
+  }
+
+  // Empty state
+  reply = { state: "empty", problem: null };
+  await type("역, 건물, 주소 검색", "e");
+  await settle();
+  assertNotes();
+
+  // Outdated state
+  reply = { state: "outdated" };
+  await type("역, 건물, 주소 검색", "o");
+  await settle();
+  expect(container.textContent).toContain("자료 형식을 갱신해야 합니다");
+  assertNotes();
+
+  // Unavailable state + retry
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("private"));
+  await type("역, 건물, 주소 검색", "u");
+  await settle();
+  expect(container.textContent).toContain("매물을 불러오지 못했습니다");
+  assertNotes();
+
+  reply = ready;
+  const beforeRetry = urls.length;
+  await act(async () => button("다시 시도").click());
+  await settle();
+  expect(urls.length).toBe(beforeRetry + 1);
+  expect(container.textContent).toContain("60건");
+  assertNotes();
+});
+
+test("clears invalid null-based numeric input when 초기화 is clicked", async () => {
+  await render();
+  await type("월 합계 최소, 만 엔", "abc");
+  const minInput = container.querySelector<HTMLInputElement>('[aria-label="월 합계 최소, 만 엔"]')!;
+  expect(minInput.getAttribute("aria-invalid")).toBe("true");
+  expect(minInput.className).toContain("border-destructive");
+
+  await act(async () => button("초기화").click());
+  await settle();
+  expect(minInput.value).toBe("");
+  expect(minInput.getAttribute("aria-invalid")).toBeNull();
+  expect(minInput.className).not.toContain("border-destructive");
+});
+
+test("renders duplicate history start dates without duplicate React key warnings", async () => {
+  vi.mocked(fetch).mockImplementation(async (url: string) => {
+    urls.push(url);
+    return Response.json(
+      url.includes("history")
+        ? [
+            { from: "2026-12-20", to: "2026-12-20", total: 150000 },
+            { from: "2026-12-20", to: "2026-12-21", total: 145000 },
+          ]
+        : ready,
+    );
+  });
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await render();
+    await act(async () => button("자세히").click());
+    await settle();
+    expect(container.textContent).toContain("12월 20일 · 15만 엔");
+    expect(container.textContent).toContain("12월 20일~12월 21일 · 14.5만 엔");
+    expect(errorSpy.mock.calls.some((args) => args.join(" ").includes("same key"))).toBe(false);
+  } finally {
+    errorSpy.mockRestore();
+  }
+});

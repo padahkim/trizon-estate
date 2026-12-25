@@ -41,23 +41,39 @@ export function PriceChart({ points, rangeYears, headingId, headingRef, decimals
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Line">[]>([]);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time>[]>([]);
+  const cleanupRef = useRef<(() => void) | null>(null);
   const [failed, setFailed] = useState(false);
 
   const visiblePoints = useMemo(() => slicePointsByRange(points, rangeYears), [points, rangeYears]);
   const segments = useMemo(() => buildContinuousSegments(visiblePoints), [visiblePoints]);
   const hasAnyValid = segments.length > 0;
+  const latestQuarter = visiblePoints.at(-1)?.quarter ?? null;
 
-  const [selectedQuarter, setSelectedQuarter] = useState<Quarter | null>(
-    () => visiblePoints.at(-1)?.quarter ?? null,
-  );
+  const [selection, setSelection] = useState<{
+    points: readonly QuarterPoint[];
+    rangeYears: RangeYears;
+    quarter: Quarter | null;
+  }>(() => ({ points, rangeYears, quarter: latestQuarter }));
+
+  if (selection.points !== points) {
+    setSelection({ points, rangeYears, quarter: latestQuarter });
+  } else if (selection.rangeYears !== rangeYears) {
+    const stillVisible =
+      selection.quarter !== null && visiblePoints.some((p) => p.quarter === selection.quarter);
+    setSelection({
+      points,
+      rangeYears,
+      quarter: stillVisible ? selection.quarter : latestQuarter,
+    });
+  }
 
   const activeQuarter: Quarter | null = useMemo(() => {
     if (visiblePoints.length === 0) return null;
-    if (selectedQuarter && visiblePoints.some((p) => p.quarter === selectedQuarter)) {
-      return selectedQuarter;
+    if (selection.points === points && selection.quarter && visiblePoints.some((p) => p.quarter === selection.quarter)) {
+      return selection.quarter;
     }
     return visiblePoints[visiblePoints.length - 1].quarter;
-  }, [visiblePoints, selectedQuarter]);
+  }, [visiblePoints, selection, points]);
 
   const timeToQuarterRef = useRef<Map<string, Quarter>>(new Map());
 
@@ -76,23 +92,44 @@ export function PriceChart({ points, rangeYears, headingId, headingRef, decimals
     let chart: IChartApi | null = null;
     let observer: ResizeObserver | undefined;
     let disposed = false;
+    let unmounted = false;
 
     const handleCrosshairMove = (param: MouseEventParams<Time>) => {
       if (disposed || !param.time) return;
       const quarterText = formatTimeAsQuarter(param.time);
       for (const q of timeToQuarterRef.current.values()) {
         if (q === quarterText) {
-          setSelectedQuarter(q);
+          setSelection((prev) => ({ ...prev, quarter: q }));
           break;
         }
       }
     };
 
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      observer?.disconnect();
+      observer = undefined;
+      if (chart) {
+        chart.unsubscribeCrosshairMove(handleCrosshairMove);
+        markersRef.current.forEach((plugin) => plugin.detach());
+        markersRef.current = [];
+        seriesRef.current = [];
+        chart.remove();
+        chart = null;
+        chartRef.current = null;
+      }
+      if (cleanupRef.current === cleanup) {
+        cleanupRef.current = null;
+      }
+    };
+    cleanupRef.current = cleanup;
+
     try {
       // The library paints in a later frame, where a missing 2D context cannot be caught here.
       if (!document.createElement("canvas").getContext("2d")) throw new Error("Canvas 2D unavailable");
-      const initialHeight = element.clientHeight || 280;
-      const initialWidth = element.clientWidth || 320;
+      const initialHeight = element.clientHeight || element.parentElement?.clientHeight || 280;
+      const initialWidth = element.clientWidth || element.parentElement?.clientWidth || 320;
       chart = createChart(element, {
         width: initialWidth,
         height: initialHeight,
@@ -135,22 +172,15 @@ export function PriceChart({ points, rangeYears, headingId, headingRef, decimals
       });
       observer.observe(element);
     } catch {
+      cleanup();
       queueMicrotask(() => {
-        if (!disposed) setFailed(true);
+        if (!unmounted) setFailed(true);
       });
     }
 
     return () => {
-      disposed = true;
-      observer?.disconnect();
-      if (chart) {
-        chart.unsubscribeCrosshairMove(handleCrosshairMove);
-        markersRef.current.forEach((plugin) => plugin.detach());
-        markersRef.current = [];
-        seriesRef.current = [];
-        chart.remove();
-        chartRef.current = null;
-      }
+      unmounted = true;
+      cleanup();
     };
   }, []);
 
@@ -208,7 +238,8 @@ export function PriceChart({ points, rangeYears, headingId, headingRef, decimals
 
       chart.timeScale().fitContent();
     } catch {
-      // Keep a drawing failure inside the chart area instead of unmounting the page.
+      // Keep a drawing failure inside the chart area and release resources immediately.
+      cleanupRef.current?.();
       queueMicrotask(() => setFailed(true));
     }
   }, [visiblePoints, segments, failed, decimals]);
@@ -220,7 +251,7 @@ export function PriceChart({ points, rangeYears, headingId, headingRef, decimals
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="scroll-mt-20 text-[18px] leading-[1.35] font-[540] tracking-[-0.02em] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:text-[20px]"
+          className="scroll-mt-20 text-[18px] leading-[1.35] font-[540] tracking-[-0.02em] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:text-[20px]"
         >
           분기별 가격 추이
         </h3>
@@ -253,7 +284,7 @@ export function PriceChart({ points, rangeYears, headingId, headingRef, decimals
         <QuarterReader
           points={visiblePoints}
           selectedQuarter={activeQuarter}
-          onChange={setSelectedQuarter}
+          onChange={(quarter) => setSelection({ points, rangeYears, quarter })}
           decimals={decimals}
         />
       )}
