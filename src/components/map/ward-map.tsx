@@ -28,9 +28,12 @@ const PENDING_COLOR = "#3A3550";
 const BOUNDS: [number, number, number, number] = [139.562786, 35.528198, 139.918901, 35.817706];
 const FIT_OPTIONS = { padding: 32, duration: 0 };
 
-// Pixel nudges that keep all 23 labels readable in the desktop overview.
+// Pixel nudges that keep all 23 labels at least 2px apart in the desktop overview, even where a
+// fallback font draws Hangul a full em wide (Linux, Windows).
 const LABEL_OFFSETS: Partial<Record<WardCode, [number, number]>> = {
-  "13101": [8, 0], "13102": [14, 14], "13105": [8, -10], "13107": [8, 0], "13109": [10, 10], "13118": [4, -10],
+  "13101": [14, -6], "13102": [8, 7], "13103": [-5, 0], "13104": [0, 6], "13105": [-4, -6], "13106": [-5, -2],
+  "13107": [9, 1], "13109": [0, 4], "13110": [-6, -6], "13114": [-3, 0], "13115": [-8, 1], "13116": [-10, -1],
+  "13118": [4, 1],
 };
 
 /** Where labels still collide (small screens), show the selected ward first and hide covered ones until zoomed in. */
