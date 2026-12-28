@@ -53,7 +53,11 @@ async function readyForScheduledRun(path: string, deps: CliDependencies, out: (l
   const now = deps.now ?? (() => new Date());
   if (existsSync(path)) {
     const store = openStore(path);
-    try { if (store.lastRequestedDay() === jstDay(now())) return false; } finally { store.close(); }
+    try {
+      if (store.lastRequestedDay() === jstDay(now())) return false;
+      // The collection reports the halt itself and sends nothing, so there is no network to wait for.
+      if (store.getHalt()) return true;
+    } finally { store.close(); }
   }
   out(`[${now().toISOString()}] 자동 수집 시작`);
   for (let check = 1; !await (deps.online ?? isOnline)(); check += 1) {

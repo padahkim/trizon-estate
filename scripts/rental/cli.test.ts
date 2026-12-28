@@ -104,3 +104,17 @@ test("a scheduled run waits for the network and does not use up the day while of
   assert.equal(requests, 1);
   assert.match(lines.at(-1)!, /확정 인하/);
 });
+
+test("a scheduled run stops before any network check while halted", async (t) => {
+  const { directory, db, lines } = setup(t);
+  const store = openStore(db);
+  try { store.setHalt("HTTP_403", new Date("2026-12-19T03:00:00Z")); } finally { store.close(); }
+  let contacts = 0;
+  const contact = async () => { contacts += 1; return ""; };
+  assert.equal(await runCli(["collect", "--scheduled", "--db", db], {
+    home: directory, out: (line) => lines.push(line), now: () => new Date("2026-12-20T03:00:00Z"),
+    online: async () => { contacts += 1; return true; }, client: () => ({ robots: contact, listPage: contact }),
+  }), 3);
+  assert.equal(contacts, 0);
+  assert.match(lines.join("\n"), /중단된 상태.*HTTP_403/);
+});
