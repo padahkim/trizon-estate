@@ -548,11 +548,14 @@ Python 테스트는 실제 모델을 호출하지 않습니다. CLI 호출·이�
 ```bash
 npm run rental:collect               # 하루 1회 신주쿠구 전체 수집. 요청 간격 10초 이상, 약 20분
 npm run rental:app                   # http://127.0.0.1:3100 에서 조건 필터 화면. 이 컴퓨터에서만 열림
+npm run rental:schedule -- --on      # 매일 10:20 자동 수집 켜기. 시각은 --on 21:00처럼 지정, 끄기는 --off
 npm run rental:report -- --details   # 관측 결과와 최근 인하. 요청 없음
 npm run rental:resume -- --confirm   # 중단 이유를 확인한 뒤에만 사용
 ```
 
 - 실패한 실행도 그날의 1회로 센다. 같은 날 다시 실행하면 요청하지 않는다.
 - SUUMO가 거부하거나 접근 확인을 요구하면 중단 상태가 되고, 직접 해제할 때까지 요청하지 않는다. `npm run rental:report`에서 이유를 확인하고 브라우저로 사이트 상태를 본 뒤 재개 여부를 정한다.
+- 자동 수집은 이 맥의 launchd에 등록된다. 잠자는 중이었으면 깨어난 뒤 실행하고, 꺼져 있거나 인터넷이 안 되면 4시간, 8시간 뒤에 다시 시도한다. 수집 중에 덮개를 닫으면 실패할 수 있고, 실패도 그날의 1회로 센다.
+- 자동 수집은 그 시각에 저장소에 체크아웃된 코드를 실행한다. 저장소를 옮기거나 Node 버전을 바꾸면 `--on`을 다시 실행한다. 기록은 `~/Library/Logs/personal-rental/collect.log`에 남으며 매물 정보는 적지 않는다.
 - 자료는 `~/Library/Application Support/personal-rental/rental.sqlite`에 있다. 수집이 실행 중이 아닐 때 `personal-rental` 폴더를 지우면 이력이 모두 삭제되며 복구할 수 없다.
 - 이력은 첫 수집일부터만 쌓인다. 사라진 광고가 계약됐다는 뜻은 아니다.

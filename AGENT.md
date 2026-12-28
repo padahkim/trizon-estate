@@ -71,7 +71,7 @@ npm run build
 npm run test:e2e
 ```
 
-임대 수집기만 검증할 때는 `npm run test:rental`(합성 자료, 요청 없음)을 쓴다. `npm run rental:collect`는 SUUMO에 실제로 요청하므로 검증용으로 실행하지 않는다. `rental:report`는 로컬 기록만 읽고, `rental:resume -- --confirm`은 사용자가 중단 이유를 확인한 뒤에만 쓴다.
+임대 수집기만 검증할 때는 `npm run test:rental`(합성 자료, 요청 없음)을 쓴다. `npm run rental:collect`는 SUUMO에 실제로 요청하므로 검증용으로 실행하지 않는다. `npm run rental:schedule -- --on`은 사용자의 맥에 매일 수집을 등록하므로 사용자가 직접 실행한다. `rental:report`는 로컬 기록만 읽고, `rental:resume -- --confirm`은 사용자가 중단 이유를 확인한 뒤에만 쓴다.
 
 첫 명령은 보호된 환경 파일이 있는 루트를 수집 탐색하지 않는 하네스 검증이다. 둘째는 외부 의존성 없는 사용자 샘플 도구의 합성 테스트다. E2E는 production build에 합성 RPC 서버를 연결해 지도·차트·키보드·모바일·오류 상태를 검증하며 실제 API·DB·배포 검증이 아니다.
 
