@@ -28,22 +28,43 @@ const PENDING_COLOR = "#3A3550";
 const BOUNDS: [number, number, number, number] = [139.562786, 35.528198, 139.918901, 35.817706];
 const FIT_OPTIONS = { padding: 32, duration: 0 };
 
-// Pixel nudges that keep all 23 labels readable in the desktop overview.
+// Pixel nudges that keep all 23 labels at least 2px apart in the desktop overview, even where a
+// fallback font draws Hangul a full em wide (Linux, Windows).
 const LABEL_OFFSETS: Partial<Record<WardCode, [number, number]>> = {
-  "13101": [8, 0], "13102": [14, 14], "13105": [8, -10], "13107": [8, 0], "13109": [10, 10], "13118": [4, -10],
+  "13101": [14, -6], "13102": [8, 7], "13103": [-5, 0], "13104": [0, 6], "13105": [-4, -6], "13106": [-5, -2],
+  "13107": [9, 1], "13109": [0, 4], "13110": [-6, -6], "13114": [-3, 0], "13115": [-8, 1], "13116": [-10, -1],
+  "13118": [4, 1],
 };
 
 /** Where labels still collide (small screens), show the selected ward first and hide covered ones until zoomed in. */
-function hideCoveredLabels(markers: readonly Marker[], selected: WardCode | null) {
+function hideCoveredLabels(markers: readonly Marker[], selected: WardCode | null, viewport: HTMLElement | null) {
   const elements = markers.map(marker => marker.getElement());
   elements.sort((a, b) => Number(b.dataset.wardCode === selected) - Number(a.dataset.wardCode === selected));
   const shown: DOMRect[] = [];
+  if (viewport) {
+    for (const selector of [".ward-map-toolbar", ".ward-map-controls"]) {
+      const box = viewport.querySelector(selector)?.getBoundingClientRect();
+      if (box && box.width > 0 && box.height > 0) shown.push(box);
+    }
+  }
   for (const element of elements) {
     const box = element.getBoundingClientRect();
     const covered = shown.some(other => box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom);
     element.style.visibility = covered ? "hidden" : "visible";
     if (!covered) shown.push(box);
   }
+}
+
+function mapAriaLabels(onlyWard: WardCode | null) {
+  if (!onlyWard) {
+    return {
+      section: "도쿄 23구 가격 지도",
+      canvas: "도쿄 23구 가격 지도. 키보드 탐색은 지도 앞 구 선택창을 이용하세요.",
+    };
+  }
+  const nameKo = WARD_LABELS.find((ward) => ward.wardCode === onlyWard)?.nameKo ?? onlyWard;
+  const label = `도쿄 23구 임대 제공 지도 (${nameKo})`;
+  return { section: label, canvas: label };
 }
 
 function mapStyle(): StyleSpecification {
@@ -82,6 +103,7 @@ function applySelection(map: LibreMap, selected: WardCode | null) {
 }
 
 export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, onlyWard = null, toolbar }: WardMapProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LibreMap | null>(null);
   const loaded = useRef(false);
@@ -91,6 +113,8 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, on
   const scale = useMemo(() => buildPriceScale(marketData?.wards.map(ward => ward.points.find(point => point.quarter === marketData.referenceQuarter)?.priceYenPerM2 ?? null) ?? []), [marketData]);
   const latest = useRef({ marketData, selectedWardCode, onSelect, scale, onlyWard });
   const previousReset = useRef(resetToken);
+  const hasToolbar = Boolean(toolbar);
+  const ariaLabels = mapAriaLabels(onlyWard);
 
   useEffect(() => {
     latest.current = { marketData, selectedWardCode, onSelect, scale, onlyWard };
@@ -102,8 +126,12 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, on
 
   useEffect(() => {
     if (mapRef.current && loaded.current) applySelection(mapRef.current, selectedWardCode);
-    hideCoveredLabels(markersRef.current, selectedWardCode);
-  }, [selectedWardCode]);
+    hideCoveredLabels(markersRef.current, selectedWardCode, viewportRef.current);
+  }, [selectedWardCode, onlyWard, hasToolbar]);
+
+  useEffect(() => {
+    mapRef.current?.getCanvas().setAttribute("aria-label", mapAriaLabels(onlyWard).canvas);
+  }, [onlyWard]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -139,7 +167,7 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, on
       if (latest.current.onlyWard && code !== latest.current.onlyWard) return;
       if (isWardCode(code) && code !== latest.current.selectedWardCode) latest.current.onSelect(code);
     };
-    const onMoveEnd = () => hideCoveredLabels(markers, latest.current.selectedWardCode);
+    const onMoveEnd = () => hideCoveredLabels(markers, latest.current.selectedWardCode, viewportRef.current);
     const onLoad = () => {
       if (!map || disposed) return;
       try {
@@ -165,7 +193,7 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, on
       map.on("error", onFailure);
       map.on("webglcontextlost", onFailure);
       map.on("click", "wards-fill", onClick);
-      map.getCanvas().setAttribute("aria-label", "도쿄 23구 가격 지도. 키보드 탐색은 지도 앞 구 선택창을 이용하세요.");
+      map.getCanvas().setAttribute("aria-label", mapAriaLabels(latest.current.onlyWard).canvas);
       for (const ward of WARD_LABELS) {
         const element = document.createElement("div");
         element.className = "ward-map-label";
@@ -180,7 +208,12 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, on
       markersRef.current = markers;
       // Registered after the markers so their positions are already updated.
       map.on("moveend", onMoveEnd);
-      observer = new ResizeObserver(() => { if (!disposed) map?.resize(); });
+      observer = new ResizeObserver(() => {
+        if (!disposed) {
+          map?.resize();
+          hideCoveredLabels(markers, latest.current.selectedWardCode, viewportRef.current);
+        }
+      });
       observer.observe(container.current);
     } catch {
       // Constructor failures may be synchronous; defer the area state update.
@@ -197,8 +230,8 @@ export function WardMap({ marketData, selectedWardCode, onSelect, resetToken, on
   }, [resetToken]);
 
   return (
-    <section className="ward-map" aria-label="도쿄 23구 가격 지도" data-map-ready={ready}>
-      <div className="ward-map-viewport">
+    <section className="ward-map" aria-label={ariaLabels.section} data-map-ready={ready}>
+      <div ref={viewportRef} className="ward-map-viewport">
         <div ref={container} className="ward-map-canvas" hidden={failed} />
         {failed ? <p className="ward-map-error" role="status">지도를 표시하지 못했습니다. 위에서 구를 선택해 주세요</p>
           : <div className="ward-map-controls" role="group" aria-label="지도 배율">

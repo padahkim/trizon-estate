@@ -16,7 +16,7 @@ export function SourceNotes({ marketData }: SourceNotesProps) {
         id="data-notes"
         aria-labelledby="data-notes-title"
         tabIndex={-1}
-        className="rounded-3xl border border-border bg-[#2D3526] p-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:p-6 lg:p-8"
+        className="rounded-3xl border border-border bg-[#2D3526] p-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:p-6 lg:p-8"
       >
         <div className="flex flex-col gap-4">
           <div>
@@ -44,8 +44,10 @@ export function SourceNotes({ marketData }: SourceNotesProps) {
                 {marketData && (
                   <p>
                     현재 화면에 적용된 표본 기준은 {marketData.minSampleCount}건 미만 표본 부족(가격
-                    숨김), {marketData.minSampleCount}건 이상 {marketData.lowSampleThreshold - 1}건
-                    이하 표본 적음, {marketData.lowSampleThreshold}건 이상 정상입니다.
+                    숨김),{" "}
+                    {marketData.lowSampleThreshold > marketData.minSampleCount &&
+                      `${marketData.minSampleCount}건 이상 ${marketData.lowSampleThreshold - 1}건 이하 표본 적음, `}
+                    {marketData.lowSampleThreshold}건 이상 정상입니다.
                   </p>
                 )}
                 <p>

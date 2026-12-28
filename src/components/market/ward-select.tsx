@@ -29,10 +29,10 @@ export function WardSelect({ selectedWardCode, onSelect, disabled = false }: War
           aria-label="구 선택"
           disabled={disabled}
           className={cn(
-            "inline-flex min-h-11 w-full max-w-[320px] flex-1 items-center justify-between gap-2 rounded-xl border border-input bg-secondary px-4 py-2 text-left text-sm font-[540] text-foreground transition-colors duration-150 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+            "inline-flex min-h-11 w-full min-w-[min(240px,100%)] max-w-[320px] flex-1 items-center justify-between gap-2 rounded-xl border border-input bg-secondary px-4 py-2 text-left text-sm font-[540] text-foreground transition-colors duration-150 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
           )}
         >
-          <span className="truncate">
+          <span className="min-w-0 leading-snug">
             {selected ? (
               <>
                 {selected.nameKo}{" "}

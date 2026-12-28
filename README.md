@@ -48,8 +48,8 @@ npm run test:e2e
 npm run start -- --hostname 127.0.0.1 --port 3000
 ```
 
-`test`는 비대화형 Node 실행기·수집기 테스트와 Vitest domain·컴포넌트 테스트입니다.
-E2E는 기존 서버를 재사용하지 않고 production build/start 후 Chromium에서 앱 셸과 탐색 화면을 확인합니다.
+`test`는 비대화형 Node 실행기·수집기(매매·임대) 테스트와 Vitest domain·컴포넌트 테스트입니다.
+E2E는 기존 서버를 재사용하지 않고 production build/start 후 Chromium에서 앱 셸과 탐색 화면, 공개판 임대 차단·로컬 임대 화면(`tests/e2e/rental.spec.ts`)을 확인합니다. 로컬 전용 임대 화면은 `npm run rental:app`(127.0.0.1)에서만 활성화됩니다.
 탐색 E2E는 합성 RPC 서버로 키보드·지도·터치, 모든 자료 상태, 결측 단절, 5초 제한, 지도·차트 실패, 외부 요청 0건을 검증합니다.
 이는 실제 API·DB·배포 검증이 아닙니다. npm 캐시와 Chromium은 쓰기가 허용된 `.runtime/` 안에 둡니다.
 
@@ -130,7 +130,7 @@ npm run ingest -- --quarter YYYY-QN --criteria /absolute/path/approved-criteria.
 고정 host/path에 `language=ja`, `priceClassification=01`, `area=13`, 연도와 분기를 명시합니다.
 일본어 `PriceCategory`와 요청 분기를 검증하고, 다른 유형·23구 밖 자료·용도·숫자 내용은 기존 domain에서 정제합니다.
 기준을 포함한 20분기를 오래된 순으로 한 번에 하나씩 수집하며 분기 사이에 2초 간격을 둡니다.
-404와 정상 빈 배열은 명시적인 빈 분기입니다. 인증·스키마·그 외 영구 HTTP 오류와 리다이렉트는 즉시 중단합니다.
+이전 분기의 404와 정상 빈 배열은 명시적인 빈 분기입니다. 단, 기준 분기에 원자료가 한 건도 없으면 아직 공표 전으로 보고 `INGEST_REFERENCE_EMPTY`로 중단하며 기존 공개 가격을 덮어쓰지 않습니다. 인증·스키마·그 외 영구 HTTP 오류와 리다이렉트는 즉시 중단합니다.
 네트워크/타임아웃·429·5xx만 초회 포함 최대 3회 시도하고 재시도 전 2초·4초 대기합니다.
 각 요청에는 본문 수신까지 20초 제한을 적용합니다.
 
@@ -146,7 +146,7 @@ supabase-js로 **`apply_market_snapshot(snapshot jsonb)` RPC를 POST 1회** 호�
 의미하지 않습니다.** DB 함수가 아직 없으므로 지금 실제 적재를 실행하지 마세요. 실제 기준 확정·전용 대상/권한 확인·
 live phase의 DB 검증을 마친 뒤 실행합니다. 출력은 단계·건수 또는 안전한 오류 코드이며 키·헤더·원문·경로를 출력하지 않습니다.
 성공 종료는 0, 실패는 1입니다. 오류 코드는 `INGEST_ARGUMENTS`, `INGEST_CRITERIA`, `INGEST_ENV`,
-`INGEST_MLIT_AUTH/SCHEMA/HTTP/REDIRECT/RATE_LIMIT/SERVER/NETWORK`, `INGEST_VALIDATION`,
+`INGEST_MLIT_AUTH/SCHEMA/HTTP/REDIRECT/RATE_LIMIT/SERVER/NETWORK`, `INGEST_REFERENCE_EMPTY`, `INGEST_VALIDATION`,
 `INGEST_PUBLISH`, 예기치 않은 실패의 `INGEST_FAILED`입니다(슬래시 표기는 접미사별 개별 코드).
 수집·검증 도중 실패하면 쓰기는 0회입니다. 반영 요청은 자동 재시도하지 않으며, 응답 단절 시에는 DB 반영 여부를
 확인한 뒤 재실행합니다. DB 롤백 보장은 live phase의 실제 트랜잭션 테스트가 남아 있습니다.
@@ -225,7 +225,7 @@ $harness 변경 사항 리뷰해줘
 실행용 phase가 이미 있으므로 다시 생성하지 않고 검증 후 실행합니다.
 
 ```bash
-# 두 phase의 지시문·인덱스 검증
+# 모든 phase의 지시문·인덱스 검증
 python3 scripts/validate_phase.py --all
 
 # API 키 없이 앱 구현 (프로젝트 훅 신뢰와 기존 변경 처리 확인 후)
@@ -255,7 +255,7 @@ AGENTS.md                    # Codex용 프로젝트 안내
 AGENT.md                     # 프로젝트 규칙과 AC
 prompts/harness.md           # 작업 설계 절차와 템플릿
 prompts/review.md            # 프로젝트 리뷰 절차
-docs/                        # PRD / ARCHITECTURE / ADR
+docs/                        # PRD / ARCHITECTURE / ADR / UI
 .codex/hooks.json            # 프로젝트 훅 목록과 실행 설정
 scripts/codex_cli.py         # 프로젝트 경로와 훅 기능을 지정하는 Codex 실행기
 scripts/execute.py           # phase 실행, 재시도, 결과 기록, 커밋

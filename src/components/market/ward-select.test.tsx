@@ -56,3 +56,37 @@ test("shows selected ward name in Korean and Japanese", async () => {
   expect(trigger?.textContent).toContain("시부야구");
   expect(trigger?.textContent).toContain("渋谷区");
 });
+
+test("allows long ward names to wrap without truncation at 320px", async () => {
+  await act(() => root.render(<WardSelect selectedWardCode="13123" onSelect={vi.fn()} />));
+  const trigger = container.querySelector<HTMLButtonElement>('[role="combobox"]');
+  const label = trigger?.querySelector("span");
+  expect(trigger?.className).toContain("min-w-[min(240px,100%)]");
+  expect(label?.className).not.toContain("truncate");
+  expect(trigger?.textContent).toContain("에도가와구");
+  expect(trigger?.textContent).toContain("江戸川区");
+});
+
+test("command input shows focus-within ring with popover offset and handles disabled, aria-expanded, and same-ward reselection", async () => {
+  const onSelect = vi.fn();
+  await act(() => root.render(<WardSelect selectedWardCode="13104" onSelect={onSelect} />));
+  const trigger = container.querySelector<HTMLButtonElement>('[role="combobox"]');
+  expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+  expect(trigger?.getAttribute("aria-controls")).toBe("ward-select-popover");
+
+  await act(() => trigger?.click());
+  expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+  const wrapper = document.body.querySelector("[cmdk-input-wrapper]");
+  expect(wrapper?.className).toContain("focus-within:ring-2");
+  expect(wrapper?.className).toContain("focus-within:ring-ring");
+  expect(wrapper?.className).toContain("focus-within:ring-offset-2");
+  expect(wrapper?.className).toContain("focus-within:ring-offset-popover");
+
+  const options = document.body.querySelectorAll('[role="option"]');
+  const shinjuku = Array.from(options).find((el) => el.textContent?.includes("신주쿠구")) as HTMLElement | undefined;
+  await act(() => shinjuku?.click());
+  expect(onSelect).not.toHaveBeenCalled();
+
+  await act(() => root.render(<WardSelect selectedWardCode="13104" onSelect={onSelect} disabled />));
+  expect(container.querySelector<HTMLButtonElement>('[role="combobox"]')?.disabled).toBe(true);
+});

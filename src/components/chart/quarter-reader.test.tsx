@@ -62,6 +62,7 @@ test("supports prev/next buttons and ArrowLeft/ArrowRight keyboard navigation", 
   expect(onChange).toHaveBeenCalledWith(points[2].quarter);
 
   const readerRegion = container.querySelector<HTMLElement>("[data-quarter-reader]");
+  expect(readerRegion?.getAttribute("role")).toBe("group");
   expect(readerRegion?.tabIndex).toBe(0);
   await act(() => {
     readerRegion?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -72,4 +73,43 @@ test("supports prev/next buttons and ArrowLeft/ArrowRight keyboard navigation", 
     readerRegion?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
   });
   expect(onChange).toHaveBeenLastCalledWith(points[0].quarter);
+});
+
+test("handles empty points and disables navigation at the first and last quarters", async () => {
+  const onChange = vi.fn();
+  await act(() => root.render(<QuarterReader points={[]} selectedQuarter={null} onChange={onChange} />));
+  expect(container.firstChild).toBeNull();
+
+  const points = createSyntheticMarketData().wards[0].points.slice(-3);
+  const prevButton = () => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("이전 분기"));
+  const nextButton = () => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("다음 분기"));
+  const reader = () => container.querySelector<HTMLElement>("[data-quarter-reader]");
+
+  // First quarter boundary
+  await act(() => root.render(<QuarterReader points={points} selectedQuarter={points[0].quarter} onChange={onChange} />));
+  expect(reader()?.getAttribute("role")).toBe("group");
+  expect(prevButton()?.disabled).toBe(true);
+  expect(nextButton()?.disabled).toBe(false);
+  await act(() => {
+    reader()?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  });
+  expect(onChange).not.toHaveBeenCalled();
+  await act(() => {
+    reader()?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(points[1].quarter);
+
+  // Last quarter boundary (null defaults to latest)
+  onChange.mockClear();
+  await act(() => root.render(<QuarterReader points={points} selectedQuarter={null} onChange={onChange} />));
+  expect(prevButton()?.disabled).toBe(false);
+  expect(nextButton()?.disabled).toBe(true);
+  await act(() => {
+    reader()?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  expect(onChange).not.toHaveBeenCalled();
+  await act(() => {
+    reader()?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  });
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(points[1].quarter);
 });

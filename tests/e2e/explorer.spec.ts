@@ -334,3 +334,56 @@ test("explorer: CSP, private values and required notices", async ({ page }) => {
   await page.getByRole("button", { name: "자세히 보기" }).click();
   await expect(page.getByText(/7건 미만 표본 부족/)).toBeVisible();
 });
+
+test("explorer: five-bin legend formats repeating decimals cleanly without long fractional tails", async ({ page }) => {
+  const varied = createSyntheticMarketData();
+  varied.wards.forEach((ward, index) => {
+    const latest = ward.points[19];
+    if (latest.priceYenPerM2 === null) return;
+    latest.priceYenPerM2 = 60_000_000 / 55 + index * (1_000_000 / 21);
+    const prior = ward.points[15].priceYenPerM2;
+    if (prior !== null) {
+      ward.latestYoyPct = ((latest.priceYenPerM2 - prior) / prior) * 100;
+    }
+  });
+  rpc.setResponse({ body: varied });
+  await open(page);
+  await expect(page.locator(".map-legend-bins li")).toHaveCount(5);
+  const legendText = await page.getByRole("group", { name: "가격 범례" }).innerText();
+  for (const token of ["낮음 → 높음", "만 엔/㎡", "이상", "미만", "이하"]) {
+    expect(legendText).toContain(token);
+  }
+  expect(legendText).not.toMatch(/\.\d{2,}/);
+});
+
+test("explorer: 320px keeps long ward names untruncated and period round-trip syncs quarter reader", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await open(page);
+  await choose(page, "에도가와구");
+  await expect(select(page)).toContainText("에도가와구");
+  await expect(select(page)).toContainText("江戸川区");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const labelMetrics = await select(page).locator("span").first().evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    textOverflow: getComputedStyle(el).textOverflow,
+  }));
+  expect(labelMetrics.scrollWidth).toBeLessThanOrEqual(labelMetrics.clientWidth + 1);
+  expect(labelMetrics.textOverflow).not.toBe("ellipsis");
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await choose(page, "시부야구");
+  await expect(reader(page)).toContainText("2026-Q2");
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole("button", { name: "이전 분기" }).click();
+  }
+  await expect(reader(page)).toContainText("2025-Q1");
+  await period(page, 1).click();
+  await expect(reader(page)).toContainText("2026-Q2");
+  await period(page, 5).click();
+  await expect(reader(page)).toContainText("2026-Q2");
+  await page.getByRole("button", { name: "이전 분기" }).click();
+  await expect(reader(page)).toContainText("2026-Q1");
+  await choose(page, "네리마구");
+  await expect(reader(page)).toContainText("2026-Q2");
+});

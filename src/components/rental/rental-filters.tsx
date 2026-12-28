@@ -4,15 +4,15 @@ import { useId, useState, type ReactNode } from "react";
 import { KIND_LABELS, KINDS, LAYOUT_GROUPS, LAYOUT_LABELS, type RentalFilters } from "@/lib/rental/contract";
 import { cn } from "@/lib/utils";
 
-const field = "min-h-11 w-full min-w-0 rounded-xl border border-input bg-secondary px-3 text-sm text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const field = "min-h-11 w-full min-w-0 rounded-xl border border-input bg-secondary px-3 text-sm text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 /** Keeps what is being typed; only complete non-negative numbers reach the filter. */
-function NumberInput({ label, value, scale = 1, placeholder, onChange }: {
-  label: string; value: number | null; scale?: number; placeholder: string; onChange: (value: number | null) => void;
+function NumberInput({ label, value, scale = 1, placeholder, resetKey = 0, onChange }: {
+  label: string; value: number | null; scale?: number; placeholder: string; resetKey?: number; onChange: (value: number | null) => void;
 }) {
   const shown = value === null ? "" : String(value / scale);
-  const [draft, setDraft] = useState({ text: shown, value });
-  const text = draft.value === value ? draft.text : shown;
+  const [draft, setDraft] = useState({ text: shown, value, resetKey });
+  const text = draft.value === value && draft.resetKey === resetKey ? draft.text : shown;
   const invalid = text.trim() !== "" && !/^\d{1,4}(\.\d{0,2})?$/.test(text.trim());
   return (
     <input
@@ -22,8 +22,11 @@ function NumberInput({ label, value, scale = 1, placeholder, onChange }: {
       onChange={(event) => {
         const raw = event.target.value, trimmed = raw.trim();
         const next = trimmed === "" ? null : /^\d{1,4}(\.\d{0,2})?$/.test(trimmed) ? Math.round(Number(trimmed) * scale * 100) / 100 : value;
-        setDraft({ text: raw, value: next });
+        setDraft({ text: raw, value: next, resetKey });
         if (next !== value) onChange(next);
+      }}
+      onBlur={() => {
+        if (invalid) setDraft({ text: shown, value, resetKey });
       }}
     />
   );
@@ -52,7 +55,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     <button
       type="button" aria-pressed={active} onClick={onClick}
       className={cn(
-        "min-h-11 rounded-full border px-4 text-sm font-[540] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "min-h-11 rounded-full border px-4 text-sm font-[540] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background text-foreground hover:bg-accent",
       )}
     >
@@ -63,7 +66,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 
 const toggle = <T,>(items: readonly T[], item: T, order: readonly T[]) => order.filter((value) => value === item ? !items.includes(item) : items.includes(value));
 
-export function RentalFilterForm({ filters, onChange }: { filters: RentalFilters; onChange: (filters: RentalFilters) => void }) {
+export function RentalFilterForm({ filters, onChange, resetKey = 0 }: { filters: RentalFilters; onChange: (filters: RentalFilters) => void; resetKey?: number }) {
   const set = (change: Partial<RentalFilters>) => onChange({ ...filters, ...change });
   const more = [filters.kinds.length > 0, filters.maxAge !== null, filters.minFloor !== null, filters.noDeposit, filters.noKeyMoney].filter(Boolean).length;
   return (
@@ -75,18 +78,18 @@ export function RentalFilterForm({ filters, onChange }: { filters: RentalFilters
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.6fr)]">
         <Group label="월 합계 · 관리비 포함 (만 엔)">
           <Range>
-            <NumberInput label="월 합계 최소, 만 엔" placeholder="최소" scale={10_000} value={filters.minTotal} onChange={(minTotal) => set({ minTotal })} />
-            <NumberInput label="월 합계 최대, 만 엔" placeholder="최대" scale={10_000} value={filters.maxTotal} onChange={(maxTotal) => set({ maxTotal })} />
+            <NumberInput label="월 합계 최소, 만 엔" placeholder="최소" scale={10_000} value={filters.minTotal} resetKey={resetKey} onChange={(minTotal) => set({ minTotal })} />
+            <NumberInput label="월 합계 최대, 만 엔" placeholder="최대" scale={10_000} value={filters.maxTotal} resetKey={resetKey} onChange={(maxTotal) => set({ maxTotal })} />
           </Range>
         </Group>
         <Group label="면적 (㎡)">
           <Range>
-            <NumberInput label="면적 최소, 제곱미터" placeholder="최소" value={filters.minArea} onChange={(minArea) => set({ minArea })} />
-            <NumberInput label="면적 최대, 제곱미터" placeholder="최대" value={filters.maxArea} onChange={(maxArea) => set({ maxArea })} />
+            <NumberInput label="면적 최소, 제곱미터" placeholder="최소" value={filters.minArea} resetKey={resetKey} onChange={(minArea) => set({ minArea })} />
+            <NumberInput label="면적 최대, 제곱미터" placeholder="최대" value={filters.maxArea} resetKey={resetKey} onChange={(maxArea) => set({ maxArea })} />
           </Range>
         </Group>
         <Group label="역까지 도보 (분)">
-          <NumberInput label="역까지 도보 최대, 분" placeholder="이내" value={filters.maxWalk} onChange={(maxWalk) => set({ maxWalk })} />
+          <NumberInput label="역까지 도보 최대, 분" placeholder="이내" value={filters.maxWalk} resetKey={resetKey} onChange={(maxWalk) => set({ maxWalk })} />
         </Group>
       </div>
       <Group label="방 구조">
@@ -97,7 +100,7 @@ export function RentalFilterForm({ filters, onChange }: { filters: RentalFilters
         ))}
       </Group>
       <details className="min-w-0">
-        <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-full px-1 text-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-full px-1 text-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           조건 더 보기{more > 0 && ` · ${more}개 적용`}
         </summary>
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -111,10 +114,10 @@ export function RentalFilterForm({ filters, onChange }: { filters: RentalFilters
             <Chip active={filters.noKeyMoney} onClick={() => set({ noKeyMoney: !filters.noKeyMoney })}>레이킹 없음</Chip>
           </Group>
           <Group label="건축 연수 (년 이내)">
-            <NumberInput label="건축 연수 최대, 년" placeholder="예: 20" value={filters.maxAge} onChange={(maxAge) => set({ maxAge })} />
+            <NumberInput label="건축 연수 최대, 년" placeholder="예: 20" value={filters.maxAge} resetKey={resetKey} onChange={(maxAge) => set({ maxAge })} />
           </Group>
           <Group label="층 (이상)">
-            <NumberInput label="층 최소" placeholder="예: 2" value={filters.minFloor} onChange={(minFloor) => set({ minFloor })} />
+            <NumberInput label="층 최소" placeholder="예: 2" value={filters.minFloor} resetKey={resetKey} onChange={(minFloor) => set({ minFloor })} />
           </Group>
         </div>
       </details>

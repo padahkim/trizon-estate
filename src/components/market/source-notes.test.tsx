@@ -53,3 +53,22 @@ test("does not invent dates or sample counts when marketData is null", async () 
   expect(container.textContent).toContain("국가가 직접 작성한 통계가 아닙니다");
   expect(container.textContent).not.toMatch(/\d+([.,]\d+)?\s*(만 엔|%|건)/);
 });
+
+test("uses background focus ring offset on #data-notes", async () => {
+  await act(() => root.render(<SourceNotes marketData={null} />));
+  const section = container.querySelector<HTMLElement>("#data-notes");
+  expect(section?.tabIndex).toBe(-1);
+  expect(section?.className).toContain("focus-visible:ring-offset-2");
+  expect(section?.className).toContain("focus-visible:ring-offset-background");
+});
+
+test("omits low-sample range text when minSampleCount equals lowSampleThreshold", async () => {
+  const data = { ...createSyntheticMarketData(), minSampleCount: 10, lowSampleThreshold: 10 };
+  await act(() => root.render(<SourceNotes marketData={data} />));
+  const trigger = container.querySelector<HTMLButtonElement>("button");
+  await act(() => trigger?.click());
+  expect(container.textContent).toContain("10건 미만 표본 부족");
+  expect(container.textContent).toContain("10건 이상 정상");
+  expect(container.textContent).not.toContain("9건 이하");
+  expect(container.textContent).not.toContain("표본 적음");
+});

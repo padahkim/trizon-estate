@@ -143,15 +143,58 @@ test("contains chart creation failure inside the chart area", async () => {
   expect(container.textContent).not.toContain("canvas unavailable");
 });
 
-test("contains a later drawing failure and keeps the rest of the page mounted", async () => {
+test("contains a later drawing failure, cleans up immediately, and keeps the rest of the page mounted", async () => {
   const fixture = createSyntheticMarketData();
   const page = (points: (typeof fixture.wards)[0]["points"]) => <><p>구 요약</p><PriceChart points={points} rangeYears={5} /></>;
   await act(() => root.render(page(fixture.wards[0].points)));
-  mock.charts[0].addSeries.mockImplementation(() => { throw new Error("private drawing detail"); });
+  const chart = mock.charts[0];
+  const observer = mock.observers[0];
+  chart.addSeries.mockImplementation(() => { throw new Error("private drawing detail"); });
   await act(() => root.render(page(fixture.wards[10].points)));
+  expect(chart.remove).toHaveBeenCalledTimes(1);
+  expect(chart.unsubscribeCrosshairMove).toHaveBeenCalledTimes(1);
+  expect(observer.disconnect).toHaveBeenCalledTimes(1);
   expect(container.textContent).toContain("구 요약");
   expect(container.textContent).toContain("차트를 표시하지 못했습니다");
   expect(container.textContent).not.toContain("private drawing detail");
+
+  await act(() => root.unmount());
+  root = createRoot(container);
+  expect(chart.remove).toHaveBeenCalledTimes(1);
+});
+
+test("uses background focus ring offset on heading and syncs selected quarter on range round-trip and ward switch", async () => {
+  const fixture = createSyntheticMarketData();
+  const prev = () => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("이전 분기"))!;
+  const reader = () => container.querySelector("[data-quarter-reader]")!;
+
+  await act(() => root.render(<PriceChart points={fixture.wards[0].points} rangeYears={5} />));
+  const heading = container.querySelector("h3");
+  expect(heading?.className).toContain("focus-visible:ring-offset-2");
+  expect(heading?.className).toContain("focus-visible:ring-offset-background");
+  expect(reader().textContent).toContain("2026-Q2");
+
+  // Move back 5 quarters to 2025-Q1 (outside 1-year range).
+  for (let i = 0; i < 5; i++) {
+    await act(() => prev().click());
+  }
+  expect(reader().textContent).toContain("2025-Q1");
+
+  // Shrinking to 1년 clamps to 2026-Q2, and expanding back to 5년 stays on 2026-Q2.
+  await act(() => root.render(<PriceChart points={fixture.wards[0].points} rangeYears={1} />));
+  expect(reader().textContent).toContain("2026-Q2");
+  await act(() => root.render(<PriceChart points={fixture.wards[0].points} rangeYears={5} />));
+  expect(reader().textContent).toContain("2026-Q2");
+
+  // A quarter still inside 1년 is preserved when changing range.
+  await act(() => prev().click());
+  expect(reader().textContent).toContain("2026-Q1");
+  await act(() => root.render(<PriceChart points={fixture.wards[0].points} rangeYears={1} />));
+  expect(reader().textContent).toContain("2026-Q1");
+
+  // Switching to another ward resets to the latest quarter.
+  await act(() => root.render(<PriceChart points={fixture.wards[10].points} rangeYears={1} />));
+  expect(reader().textContent).toContain("2026-Q2");
 });
 
 test("reports an unavailable canvas before the library can fail in a later frame", async () => {

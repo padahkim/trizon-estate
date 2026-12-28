@@ -47,8 +47,8 @@ function History({ id }: { id: string }) {
   if (points === "failed") return <p>이력을 불러오지 못했습니다</p>;
   return (
     <ol className="flex flex-col gap-1 tabular-nums" aria-label="관측한 월 합계">
-      {points.map((point) => (
-        <li key={point.from}>{point.from === point.to ? day(point.from) : `${day(point.from)}~${day(point.to)}`} · <span className="text-foreground">{man(point.total)}</span></li>
+      {points.map((point, index) => (
+        <li key={`${point.from}-${point.to}-${index}`}>{point.from === point.to ? day(point.from) : `${day(point.from)}~${day(point.to)}`} · <span className="text-foreground">{man(point.total)}</span></li>
       ))}
     </ol>
   );
@@ -81,10 +81,10 @@ function Listing({ item }: { item: RentalItem }) {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {item.cut && <span className="rounded-full border border-input px-2.5 py-0.5 text-[13px] text-foreground">{item.cut.kind === "confirmed" ? "확정 인하" : "재등록 추정"}</span>}
         {item.initialCut && <span className="rounded-full border border-input px-2.5 py-0.5 text-[13px] text-foreground">초기비용 인하</span>}
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-11 rounded-full px-2 text-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-11 rounded-full px-2 text-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           {open ? "접기" : "자세히"}
         </button>
-        <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full px-2 text-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full px-2 text-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           SUUMO에서 보기
         </a>
       </div>
@@ -133,6 +133,7 @@ export default function RentalPanel() {
   const [filters, setFilters] = useState(savedFilters);
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
   const [result, setResult] = useState<RentalResult | null>(null);
   const [loading, setLoading] = useState(true);
   const query = useMemo(() => filtersToQuery(filters).toString(), [filters]);
@@ -156,15 +157,21 @@ export default function RentalPanel() {
   }, [query, page, attempt]);
 
   const change = (next: RentalFilters) => { setFilters(next); setPage(1); };
-  const preset = (next: RentalFilters) => change({ ...next, dropsOnly: filters.dropsOnly, sort: filters.sort });
+  const resetFilters = (next: RentalFilters) => { change(next); setResetKey((k) => k + 1); };
+  const preset = (next: RentalFilters) => resetFilters({ ...next, dropsOnly: filters.dropsOnly, sort: filters.sort });
   const data = result?.state === "ready" ? result : null;
 
   return (
     <section aria-label="신주쿠구 임대 매물" className="flex min-w-0 flex-col gap-5">
-      <RentalFilterForm filters={filters} onChange={change} />
+      {data && (
+        <p className="text-[13px] text-muted-foreground tabular-nums">
+          마지막 정상 수집 {collected.format(new Date(data.collectedAt))}
+        </p>
+      )}
+      <RentalFilterForm filters={filters} onChange={change} resetKey={resetKey} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="secondary" onClick={() => preset(MY_FILTERS)}>내 조건 넣기</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => change(EMPTY_FILTERS)}>초기화</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => resetFilters(EMPTY_FILTERS)}>초기화</Button>
       </div>
 
       {result === null ? <p role="status" className="py-6 text-base text-muted-foreground">매물을 불러오는 중</p>
@@ -189,13 +196,13 @@ export default function RentalPanel() {
                 <div role="group" aria-label="인하 여부" className="inline-flex rounded-full bg-secondary p-1">
                   {[false, true].map((drops) => (
                     <button key={String(drops)} type="button" aria-pressed={filters.dropsOnly === drops} onClick={() => change({ ...filters, dropsOnly: drops })}
-                      className={cn("min-h-11 rounded-full px-4 text-sm font-[540] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", filters.dropsOnly === drops ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-accent")}>
+                      className={cn("min-h-11 rounded-full px-4 text-sm font-[540] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", filters.dropsOnly === drops ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-accent")}>
                       {drops ? "내린 매물만" : "전체"}
                     </button>
                   ))}
                 </div>
                 <select aria-label="정렬" value={filters.sort} onChange={(event) => change({ ...filters, sort: event.target.value as Sort })}
-                  className="min-h-11 rounded-full border border-input bg-background px-4 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  className="min-h-11 rounded-full border border-input bg-background px-4 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
                   {SORTS.map((sort) => <option key={sort} value={sort}>{SORT_LABELS[sort]}</option>)}
                 </select>
               </div>
@@ -219,11 +226,13 @@ export default function RentalPanel() {
           <Button type="button" variant="outline" disabled={data.page >= data.pages} onClick={() => setPage(data.page + 1)}>다음</Button>
         </nav>
       )}
-      {data && (
-        <p id="data-notes" className="text-[13px] text-muted-foreground">
-          마지막 정상 수집 {collected.format(new Date(data.collectedAt))} · SUUMO 광고를 개인용으로 관측한 값이며 계약 가격이나 공실 여부를 보장하지 않습니다.
-        </p>
-      )}
+      <p
+        id="data-notes"
+        tabIndex={-1}
+        className="rounded-lg text-[13px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      >
+        SUUMO 광고를 개인용으로 관측한 값이며 계약 가격이나 공실 여부를 보장하지 않습니다.
+      </p>
     </section>
   );
 }

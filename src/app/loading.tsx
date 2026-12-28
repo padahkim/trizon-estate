@@ -15,7 +15,7 @@ export default function Loading() {
 
       <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] lg:gap-8">
         <div
-          className="h-[clamp(320px,50svh,440px)] rounded-3xl border border-border bg-[#28243A] md:h-[480px] lg:h-[clamp(480px,64vh,680px)]"
+          className="h-[clamp(320px,50svh,440px)] rounded-[20px] border border-border bg-[#28243A] sm:rounded-3xl md:h-[480px] lg:h-[clamp(480px,64vh,680px)]"
           aria-hidden="true"
         />
         <div className="space-y-4 py-4 lg:py-8" aria-hidden="true">

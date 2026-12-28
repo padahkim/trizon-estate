@@ -152,3 +152,51 @@ test("StrictMode remount removes the first instance and unmount removes the seco
   expect(mock.maps[0].remove).toHaveBeenCalledTimes(1);
   expect(mock.maps[1].remove).not.toHaveBeenCalled();
 });
+
+test("hides labels covered by toolbar or controls and recalculates on resize and onlyWard change", async () => {
+  await act(() => root.render(<WardMap marketData={null} selectedWardCode={null} onSelect={vi.fn()} resetToken={0} toolbar={<div>switch</div>} />));
+  const toolbarEl = container.querySelector<HTMLElement>(".ward-map-toolbar")!;
+  const controlsEl = container.querySelector<HTMLElement>(".ward-map-controls")!;
+  toolbarEl.getBoundingClientRect = () => new DOMRect(200, 0, 120, 44);
+  controlsEl.getBoundingClientRect = () => new DOMRect(0, 400, 96, 44);
+
+  const elements = mock.markers.map((marker) => marker.options.element);
+  elements.forEach((element, index) => {
+    if (index === 0) element.getBoundingClientRect = () => new DOMRect(210, 10, 50, 40);
+    else if (index === 1) element.getBoundingClientRect = () => new DOMRect(10, 410, 50, 40);
+    else element.getBoundingClientRect = () => new DOMRect(index * 100 + 500, 100, 50, 40);
+  });
+
+  await act(() => mock.maps[0].fire("load"));
+  expect(elements[0].style.visibility).toBe("hidden");
+  expect(elements[1].style.visibility).toBe("hidden");
+  expect(elements[2].style.visibility).toBe("visible");
+  expect(elements[3].style.visibility).toBe("visible");
+
+  // ResizeObserver recalculates collisions.
+  elements[2].getBoundingClientRect = () => new DOMRect(790, 100, 50, 40);
+  await act(() => mock.observers[0].callback());
+  expect(mock.maps[0].resize).toHaveBeenCalled();
+  expect(elements[3].style.visibility).toBe("hidden");
+
+  // Changing onlyWard recalculates collisions as well.
+  elements[3].getBoundingClientRect = () => new DOMRect(900, 200, 50, 40);
+  await act(() => root.render(<WardMap marketData={null} selectedWardCode="13104" onSelect={vi.fn()} resetToken={0} onlyWard="13104" toolbar={<div>switch</div>} />));
+  expect(elements[3].style.visibility).toBe("visible");
+});
+
+test("switches aria-label for rental mode and blocks clicks on non-onlyWard wards", async () => {
+  const onSelect = vi.fn();
+  await act(() => root.render(<WardMap marketData={null} selectedWardCode={null} onSelect={onSelect} resetToken={0} />));
+  const section = container.querySelector("section.ward-map")!;
+  const map = mock.maps[0];
+  expect(section.getAttribute("aria-label")).toBe("도쿄 23구 가격 지도");
+  expect(map.getCanvas().getAttribute("aria-label")).toContain("구 선택창");
+
+  await act(() => root.render(<WardMap marketData={null} selectedWardCode="13104" onSelect={onSelect} resetToken={0} onlyWard="13104" />));
+  expect(section.getAttribute("aria-label")).toBe("도쿄 23구 임대 제공 지도 (신주쿠구)");
+  expect(map.getCanvas().getAttribute("aria-label")).toBe("도쿄 23구 임대 제공 지도 (신주쿠구)");
+
+  await act(() => map.fire("click:wards-fill", { features: [{ properties: { wardCode: "13112" } }] }));
+  expect(onSelect).not.toHaveBeenCalled();
+});

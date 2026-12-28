@@ -48,10 +48,29 @@ test("local mode loads rentals on demand, filters them and keeps one map", async
   await page.goto(base);
   await expect(page.locator(".ward-map")).toHaveAttribute("data-map-ready", "true");
   expect(calls).toEqual([]);
+  await page.getByRole("combobox", { name: "구 선택" }).click();
+  await page.getByPlaceholder("구 이름 검색").fill("시부야구");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox", { name: "구 선택" })).toContainText("시부야구");
+  await page.getByRole("button", { name: "1년", exact: true }).click();
+  await expect(page.getByRole("button", { name: "1년", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.locator(".ward-map canvas").evaluate((canvas) => { (canvas as HTMLElement).dataset.kept = "yes"; });
   await page.getByRole("button", { name: "임대", exact: true }).click();
+  await expect(page.locator(".ward-map")).toHaveAttribute("aria-label", /임대 제공 지도/);
+  await expect(page.getByRole("combobox", { name: "구 선택" })).toHaveCount(0);
   const list = page.getByRole("region", { name: "신주쿠구 임대 매물" });
   await expect(list).toContainText("62건");
+  const lastCollected = list.locator("p", { hasText: "마지막 정상 수집" });
+  await expect(lastCollected).toBeVisible();
+  const ordered = await lastCollected.evaluate((node) => {
+    const form = document.querySelector('form[aria-label="매물 조건"]');
+    return Boolean(form && (node.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  expect(ordered).toBe(true);
+  await page.getByRole("link", { name: "자료 설명" }).click();
+  await expect(page.locator("#data-notes")).toBeVisible();
+  await expect(page.locator("#data-notes")).toContainText("SUUMO");
+  await expect(page.locator("#data-notes")).toBeFocused();
   await expect(list.getByRole("listitem").first()).toContainText("−10,000엔");
   await list.getByRole("button", { name: "내 조건 넣기" }).click();
   await expect(list.getByText("1건", { exact: true })).toBeVisible();
@@ -64,9 +83,15 @@ test("local mode loads rentals on demand, filters them and keeps one map", async
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), String(width)).toBe(true);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pendingWard = (await page.locator('.ward-map-label[data-ward-code="13112"]').boundingBox())!;
+  await page.mouse.click(pendingWard.x + pendingWard.width / 2, pendingWard.y + pendingWard.height / 2);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("신주쿠구 임대 매물");
   await page.getByRole("button", { name: "매매", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("도쿄 23구 맨션 가격");
   await expect(page.locator(".ward-map canvas")).toHaveAttribute("data-kept", "yes");
+  await expect(page.getByRole("combobox", { name: "구 선택" })).toContainText("시부야구");
+  await expect(page.getByRole("button", { name: "1년", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect((await request.get(`${base}/api/rental`, { headers: { host: "evil.example" } })).status()).toBe(404);
   expect(errors).toEqual([]);
 });
