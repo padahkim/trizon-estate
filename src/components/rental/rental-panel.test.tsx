@@ -174,7 +174,8 @@ test("clears invalid null-based numeric input when 초기화 is clicked", async 
 });
 
 test("renders duplicate history start dates without duplicate React key warnings", async () => {
-  vi.mocked(fetch).mockImplementation(async (url: string) => {
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    const url = String(input);
     urls.push(url);
     return Response.json(
       url.includes("history")
